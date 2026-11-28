@@ -1,0 +1,56 @@
+[
+  {
+    "id": "EL-2026-00128",
+    "userId": "u-client",
+    "customerName": "Claire Martin",
+    "date": "2026-11-18",
+    "status": "Livrée",
+    "total": 2580,
+    "items": [
+      {
+        "productId": "2",
+        "name": "Sac Alma Serein",
+        "quantity": 1,
+        "price": 2190
+      },
+      {
+        "productId": "10",
+        "name": "Foulard Éclipse",
+        "quantity": 1,
+        "price": 390
+      }
+    ]
+  },
+  {
+    "id": "EL-2026-00129",
+    "userId": "u-client",
+    "customerName": "Claire Martin",
+    "date": "2026-11-20",
+    "status": "Expédiée",
+    "total": 890,
+    "items": [
+      {
+        "productId": "6",
+        "name": "Mocassins Ligne",
+        "quantity": 1,
+        "price": 890
+      }
+    ]
+  },
+  {
+    "id": "EL-2026-00130",
+    "userId": "u-client",
+    "customerName": "Claire Martin",
+    "date": "2026-11-21",
+    "status": "En attente",
+    "total": 1690,
+    "items": [
+      {
+        "productId": "3",
+        "name": "Cabas Rive Gauche",
+        "quantity": 1,
+        "price": 1690
+      }
+    ]
+  }
+]
