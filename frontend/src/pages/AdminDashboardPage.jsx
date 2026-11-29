@@ -41,6 +41,10 @@ function createSafeVideoPreview(file) {
   return URL.createObjectURL(file);
 }
 
+function sanitizeVideoSource(url) {
+  return typeof url === "string" && url.startsWith("blob:") ? url : "";
+}
+
 
 
 function AdminMetricCards({ metrics }) {
@@ -485,7 +489,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
             playsInline
             className="mt-5 max-h-72 w-full"
           >
-            <source src={heroPreview} type="video/mp4" />
+            <source src={sanitizeVideoSource(heroPreview)} type="video/mp4" />
             Votre navigateur ne prend pas en charge la vidéo.
           </video>
         )}
