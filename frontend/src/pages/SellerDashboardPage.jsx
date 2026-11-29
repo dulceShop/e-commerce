@@ -409,7 +409,8 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 />
               </label>
 
-              {isSafeBlobUrl(preview) && (
+              {typeof preview === "string" &&
+                 preview.startsWith("blob:") && (
                 <img
                   src={preview}
                   alt="Aperçu du produit sélectionné"
