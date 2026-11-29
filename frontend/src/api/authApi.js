@@ -1,7 +1,7 @@
 import demoUsers from "../data/users.json";
-import { createId, delay, readStorage, writeStorage } from "./mockApi";
+import { createId, delay } from "./mockApi";
 
-const REGISTERED_USERS_KEY = "elara_registered_users";
+let registeredUsersInMemory = [];
 
 function toPublicUser(user) {
   const { password, ...publicUser } = user;
@@ -9,7 +9,7 @@ function toPublicUser(user) {
 }
 
 function getAllUsers() {
-  return [...demoUsers, ...readStorage(REGISTERED_USERS_KEY, [])];
+  return [...demoUsers, ...registeredUsersInMemory];
 }
 
 export async function loginRequest({ email, password }) {
@@ -60,8 +60,7 @@ export async function registerRequest(formData) {
     status: role === "vendeur" ? "pending" : "active",
   };
 
-  const registeredUsers = readStorage(REGISTERED_USERS_KEY, []);
-  writeStorage(REGISTERED_USERS_KEY, [...registeredUsers, newUser]);
+  registeredUsersInMemory = [...registeredUsersInMemory, newUser];
 
   return delay(toPublicUser(newUser));
 }
@@ -74,6 +73,7 @@ export async function requestPasswordReset(email) {
   }
 
   return {
-    message: "Si un compte correspond à cette adresse, un e-mail de réinitialisation sera envoyé.",
+    message:
+      "Si un compte correspond à cette adresse, un e-mail de réinitialisation sera envoyé.",
   };
 }
