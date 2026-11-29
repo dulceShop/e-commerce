@@ -46,9 +46,6 @@ function createSafeImagePreview(file) {
   return URL.createObjectURL(file);
 }
 
-function isSafeBlobUrl(value) {
-  return typeof value === "string" && value.startsWith("blob:");
-}
 
 function MetricCards({ metrics }) {
   return (

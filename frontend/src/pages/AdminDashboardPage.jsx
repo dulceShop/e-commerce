@@ -41,9 +41,7 @@ function createSafeVideoPreview(file) {
   return URL.createObjectURL(file);
 }
 
-function isSafeBlobUrl(value) {
-  return typeof value === "string" && value.startsWith("blob:");
-}
+
 
 function AdminMetricCards({ metrics }) {
   return (
@@ -428,93 +426,91 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       )}
 
       {section === "contenu" && (
-        <div className="max-w-4xl space-y-6">
-          <section className="border border-black bg-white p-7">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow">Page d'accueil</p>
-                <h2 className="mt-2 font-serif text-4xl">Hero vidéo</h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setHeroActive((value) => !value)}
-                className="flex items-center gap-2 text-sm"
-              >
-                {heroActive ? (
-                  <ToggleRight size={32} />
-                ) : (
-                  <ToggleLeft size={32} />
-                )}
-                {heroActive ? "Actif" : "Inactif"}
-              </button>
-            </div>
-
-            <label className="mt-7 block border border-dashed border-black p-5 text-sm">
-              Remplacer la vidéo Hero
-
-              <input
-                type="file"
-                accept="video/mp4,video/webm"
-                className="mt-3 block"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  const previewUrl = createSafeVideoPreview(file);
-
-                  if (!previewUrl) {
-                    event.target.value = "";
-                    return;
-                  }
-
-                  setHeroPreview((currentPreview) => {
-                    if (isSafeBlobUrl(currentPreview)) {
-                      URL.revokeObjectURL(currentPreview);
-                    }
-
-                    return previewUrl;
-                  });
-                }}
-              />
-
-              <p className="mt-2 text-xs text-[#6B6B6B]">
-                MP4 ou WebM — 25 Mo maximum.
-              </p>
-            </label>
-
-            {isSafeBlobUrl(heroPreview) && (
-              <video
-                controls
-                playsInline
-                className="mt-5 max-h-72 w-full"
-              >
-                <source src={heroPreview} type="video/mp4" />
-                Votre navigateur ne prend pas en charge la vidéo.
-              </video>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                success("Le contenu d'accueil a été publié.")
-              }
-              className="luxury-button mt-6"
-            >
-              Publier les modifications
-            </button>
-          </section>
-
-          <section className="border border-black bg-white p-7">
-            <p className="eyebrow">Bannières</p>
-            <h2 className="mt-2 font-serif text-4xl">
-              Ordre d'affichage
-            </h2>
-            <p className="mt-5 text-sm text-[#6B6B6B]">
-              Utilisez les boutons de déplacement lors de la connexion à
-              l&apos;API réelle.
-            </p>
-          </section>
+  <div className="max-w-4xl space-y-6">
+    <section className="border border-black bg-white p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="eyebrow">Page d'accueil</p>
+          <h2 className="mt-2 font-serif text-4xl">Hero vidéo</h2>
         </div>
-      )}
+
+        <button
+          type="button"
+          onClick={() => setHeroActive((value) => !value)}
+          className="flex items-center gap-2 text-sm"
+        >
+          {heroActive ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
+          {heroActive ? "Actif" : "Inactif"}
+        </button>
+      </div>
+
+      <label className="mt-7 block border border-dashed border-black p-5 text-sm">
+        Remplacer la vidéo Hero
+
+        <input
+          type="file"
+          accept="video/mp4,video/webm"
+          className="mt-3 block"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            const previewUrl = createSafeVideoPreview(file);
+
+            if (!previewUrl) {
+              event.target.value = "";
+              return;
+            }
+
+            setHeroPreview((currentPreview) => {
+              if (
+                typeof currentPreview === "string" &&
+                currentPreview.startsWith("blob:")
+              ) {
+                URL.revokeObjectURL(currentPreview);
+              }
+
+              return previewUrl;
+            });
+          }}
+        />
+
+        <p className="mt-2 text-xs text-[#6B6B6B]">
+          MP4 ou WebM — 25 Mo maximum.
+        </p>
+      </label>
+
+      {typeof heroPreview === "string" &&
+        heroPreview.startsWith("blob:") && (
+          <video
+            controls
+            playsInline
+            className="mt-5 max-h-72 w-full"
+          >
+            <source src={heroPreview} type="video/mp4" />
+            Votre navigateur ne prend pas en charge la vidéo.
+          </video>
+        )}
+
+      <button
+        type="button"
+        onClick={() => success("Le contenu d'accueil a été publié.")}
+        className="luxury-button mt-6"
+      >
+        Publier les modifications
+      </button>
+    </section>
+
+    <section className="border border-black bg-white p-7">
+      <p className="eyebrow">Bannières</p>
+      <h2 className="mt-2 font-serif text-4xl">
+        Ordre d'affichage
+      </h2>
+      <p className="mt-5 text-sm text-[#6B6B6B]">
+        Utilisez les boutons de déplacement lors de la connexion à
+        l&apos;API réelle.
+      </p>
+    </section>
+  </div>
+)}
 
       {section === "avis" && (
         <div className="space-y-4">
