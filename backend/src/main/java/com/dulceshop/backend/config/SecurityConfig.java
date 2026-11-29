@@ -89,6 +89,7 @@ public class SecurityConfig {
                                 "/api/products/*/reviews"
                         ).hasRole("CUSTOMER")
                         .requestMatchers("/api/reviews/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/cart/**").hasRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/seller-profiles"
