@@ -399,16 +399,7 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 </p>
               </label>
 
-              <label className="border border-dashed border-black p-4 text-sm md:col-span-2">
-                Vidéo optionnelle
-
-                <input
-                  type="file"
-                  accept="video/mp4,video/webm"
-                  className="mt-3 block w-full text-xs"
-                />
-              </label>
-
+              
               {typeof preview === "string" &&
                  preview.startsWith("blob:") && (
                 <img
