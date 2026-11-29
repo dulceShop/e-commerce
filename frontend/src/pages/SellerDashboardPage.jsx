@@ -34,19 +34,6 @@ const ALLOWED_IMAGE_TYPES = new Set([
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
-function createSafeImagePreview(file) {
-  if (
-    !file ||
-    !ALLOWED_IMAGE_TYPES.has(file.type) ||
-    file.size > MAX_IMAGE_SIZE
-  ) {
-    return null;
-  }
-
-  return URL.createObjectURL(file);
-}
-
-
 function MetricCards({ metrics }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -72,8 +59,7 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [isProductFormOpen, setIsProductFormOpen] = useState(false);
-  const [preview, setPreview] = useState("");
-
+  const [selectedImageName, setSelectedImageName] = useState("");
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -102,12 +88,11 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
         .split(",")
         .map((size) => size.trim())
         .filter(Boolean),
-      imagePreview: preview,
     });
 
     setProducts((currentProducts) => [createdProduct, ...currentProducts]);
     setIsProductFormOpen(false);
-    setPreview("");
+    setSelectedImageName("");
 
     setForm({
       name: "",
@@ -376,22 +361,22 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                   accept="image/jpeg,image/png,image/webp"
                   className="mt-3 block w-full text-xs"
                   onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    const previewUrl = createSafeImagePreview(file);
+                 const file = event.target.files?.[0];
 
-                    if (!previewUrl) {
-                      event.target.value = "";
-                      return;
-                    }
+  if (
+    !file ||
+    !ALLOWED_IMAGE_TYPES.has(file.type) ||
+    file.size > MAX_IMAGE_SIZE
+  ) {
+    event.target.value = "";
+    setSelectedImageName("");
+    return;
+  }
 
-                    setPreview((currentPreview) => {
-                      if (isSafeBlobUrl(currentPreview)) {
-                        URL.revokeObjectURL(currentPreview);
-                      }
-
-                      return previewUrl;
-                    });
-                  }}
+  setSelectedImageName(file.name);
+}}
+                  
+                
                 />
 
                 <p className="mt-2 text-xs text-[#6B6B6B]">
@@ -400,14 +385,11 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               </label>
 
               
-              {typeof preview === "string" &&
-                 preview.startsWith("blob:") && (
-                <img
-                  src={preview}
-                  alt="Aperçu du produit sélectionné"
-                  className="h-48 w-36 object-cover"
-                />
-              )}
+             {selectedImageName && (
+  <p className="text-sm text-[#6B6B6B]">
+    Image sélectionnée : {selectedImageName}
+  </p>
+)}
 
               <button
                 type="submit"

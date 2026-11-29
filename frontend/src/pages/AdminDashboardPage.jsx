@@ -29,17 +29,7 @@ const sectionTitles = {
 const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
 const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
 
-function createSafeVideoPreview(file) {
-  if (
-    !file ||
-    !ALLOWED_VIDEO_TYPES.has(file.type) ||
-    file.size > MAX_VIDEO_SIZE
-  ) {
-    return null;
-  }
 
-  return URL.createObjectURL(file);
-}
 
 function sanitizeVideoSource(url) {
   return typeof url === "string" && url.startsWith("blob:") ? url : "";
@@ -73,7 +63,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous");
   const [heroActive, setHeroActive] = useState(true);
-  const [heroPreview, setHeroPreview] = useState("");
+  const [selectedVideoName, setSelectedVideoName] = useState("");
   const { success } = useToast();
 
   useEffect(() => {
@@ -456,25 +446,23 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
           accept="video/mp4,video/webm"
           className="mt-3 block"
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            const previewUrl = createSafeVideoPreview(file);
+  const file = event.target.files?.[0];
 
-            if (!previewUrl) {
-              event.target.value = "";
-              return;
-            }
+  if (
+    !file ||
+    !ALLOWED_VIDEO_TYPES.has(file.type) ||
+    file.size > MAX_VIDEO_SIZE
+  ) {
+    event.target.value = "";
+    setSelectedVideoName("");
+    return;
+  }
 
-            setHeroPreview((currentPreview) => {
-              if (
-                typeof currentPreview === "string" &&
-                currentPreview.startsWith("blob:")
-              ) {
-                URL.revokeObjectURL(currentPreview);
-              }
-
-              return previewUrl;
-            });
-          }}
+  setSelectedVideoName(file.name);
+}}
+        
+        
+        
         />
 
         <p className="mt-2 text-xs text-[#6B6B6B]">
