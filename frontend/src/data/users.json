@@ -1,0 +1,34 @@
+[
+  {
+    "id": "u-client",
+    "firstName": "Claire",
+    "lastName": "Martin",
+    "email": "client@demo.com",
+    "password": "Client123!",
+    "role": "client",
+    "phone": "0600000001",
+    "status": "active"
+  },
+  {
+    "id": "u-vendeur",
+    "firstName": "Victor",
+    "lastName": "Morel",
+    "email": "vendeur@demo.com",
+    "password": "Vendeur123!",
+    "role": "vendeur",
+    "phone": "0600000002",
+    "shopName": "Atelier Morel",
+    "city": "Paris",
+    "status": "active"
+  },
+  {
+    "id": "u-admin",
+    "firstName": "Admin",
+    "lastName": "Élara",
+    "email": "admin@demo.com",
+    "password": "Admin123!",
+    "role": "admin",
+    "phone": "0600000003",
+    "status": "active"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "seller": {
+    "metrics": [
+      { "label": "Chiffre d'affaires", "value": "18 420 €", "trend": "+12,4 %" },
+      { "label": "Commandes", "value": "86", "trend": "+8,1 %" },
+      { "label": "Panier moyen", "value": "214 €", "trend": "+4,8 %" },
+      { "label": "Produits actifs", "value": "24", "trend": "+3 ce mois" }
+    ],
+    "sales": [
+      { "day": "Lun", "sales": 820 },
+      { "day": "Mar", "sales": 1140 },
+      { "day": "Mer", "sales": 970 },
+      { "day": "Jeu", "sales": 1420 },
+      { "day": "Ven", "sales": 1250 },
+      { "day": "Sam", "sales": 1810 },
+      { "day": "Dim", "sales": 1380 }
+    ],
+    "bestSellers": [
+      { "name": "Sac Alma Serein", "sold": 28, "revenue": "61 320 €" },
+      { "name": "Cabas Rive Gauche", "sold": 19, "revenue": "32 110 €" },
+      { "name": "Petit Sac Lune", "sold": 16, "revenue": "19 040 €" }
+    ],
+    "reviews": [
+      { "id": "r1", "author": "Claire M.", "product": "Sac Alma Serein", "rating": 5, "comment": "Une pièce magnifique, très bien finie.", "status": "Publié" },
+      { "id": "r2", "author": "Emma L.", "product": "Cabas Rive Gauche", "rating": 4, "comment": "Très beau sac, livraison rapide.", "status": "Publié" }
+    ]
+  },
+  "admin": {
+    "metrics": [
+      { "label": "Ventes globales", "value": "124 860 €", "trend": "+18,2 %" },
+      { "label": "Utilisateurs", "value": "1 248", "trend": "+76 ce mois" },
+      { "label": "Commandes", "value": "632", "trend": "+11,6 %" },
+      { "label": "Demandes vendeur", "value": "8", "trend": "À traiter" }
+    ],
+    "users": [
+      { "id": "u-client", "name": "Claire Martin", "email": "client@demo.com", "role": "Client", "status": "Actif" },
+      { "id": "u-vendeur", "name": "Victor Morel", "email": "vendeur@demo.com", "role": "Vendeur", "status": "Actif" },
+      { "id": "u-1", "name": "Emma Leroy", "email": "emma@example.com", "role": "Client", "status": "Actif" },
+      { "id": "u-2", "name": "Paul Durant", "email": "paul@example.com", "role": "Client", "status": "Suspendu" }
+    ],
+    "vendors": [
+      { "id": "v-1", "shop": "Atelier Sept", "owner": "Maya Benali", "city": "Marrakech", "status": "En attente" },
+      { "id": "v-2", "shop": "Studio Vermeil", "owner": "Léa Martin", "city": "Paris", "status": "En attente" },
+      { "id": "v-3", "shop": "Atelier Morel", "owner": "Victor Morel", "city": "Paris", "status": "Approuvé" }
+    ],
+    "flaggedReviews": [
+      { "id": "fr-1", "author": "Utilisateur 113", "product": "Malle Équinoxe", "reason": "Langage inapproprié", "status": "À examiner" }
+    ]
+  }
+}
