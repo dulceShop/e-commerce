@@ -1,0 +1,562 @@
+import { useEffect, useState } from "react";
+import {
+  Check,
+  Eye,
+  ShieldAlert,
+  ToggleLeft,
+  ToggleRight,
+  X,
+} from "lucide-react";
+import DashboardLayout from "../layouts/DashboardLayout";
+import { getAdminDashboard } from "../api/dashboardApi";
+import { getSellerOrders } from "../api/orderApi";
+import { getProducts } from "../api/productApi";
+import { useToast } from "../context/ToastContext";
+import { formatPrice } from "../utils/format";
+
+const sectionTitles = {
+  dashboard: "Tableau de bord",
+  utilisateurs: "Utilisateurs",
+  vendeurs: "Vendeurs",
+  produits: "Produits",
+  commandes: "Commandes",
+  categories: "Catégories",
+  contenu: "Contenu d'accueil",
+  avis: "Avis signalés",
+  parametres: "Paramètres",
+};
+
+const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
+const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
+
+
+
+function sanitizeVideoSource(url) {
+  return typeof url === "string" && url.startsWith("blob:") ? url : "";
+}
+
+
+
+function AdminMetricCards({ metrics }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {metrics.map((metric) => (
+        <article
+          key={metric.label}
+          className="border border-black bg-white p-5"
+        >
+          <p className="eyebrow text-[#6B6B6B]">{metric.label}</p>
+          <p className="mt-4 font-serif text-4xl">{metric.value}</p>
+          <p className="mt-3 text-xs text-[#8B6B3E]">{metric.trend}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+export default function AdminDashboardPage({ section = "dashboard" }) {
+  const [dashboard, setDashboard] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("Tous");
+  const [heroActive, setHeroActive] = useState(true);
+  const [selectedVideoName, setSelectedVideoName] = useState("");
+  const { success } = useToast();
+
+  useEffect(() => {
+    getAdminDashboard().then((result) => {
+      setDashboard(result);
+      setUsers(result.users);
+      setVendors(result.vendors);
+    });
+
+    getProducts({ pageSize: 50 }).then((result) =>
+      setProducts(result.items),
+    );
+
+    getSellerOrders().then(setOrders);
+  }, []);
+
+  function updateVendorStatus(id, status) {
+    setVendors((currentVendors) =>
+      currentVendors.map((vendor) =>
+        vendor.id === id ? { ...vendor, status } : vendor,
+      ),
+    );
+
+    success(
+      status === "Approuvé"
+        ? "Le vendeur a été approuvé."
+        : "La demande vendeur a été refusée.",
+    );
+  }
+
+  function toggleUserStatus(id) {
+    setUsers((currentUsers) =>
+      currentUsers.map((user) =>
+        user.id === id
+          ? {
+              ...user,
+              status: user.status === "Suspendu" ? "Actif" : "Suspendu",
+            }
+          : user,
+      ),
+    );
+  }
+
+  if (!dashboard) {
+    return (
+      <DashboardLayout role="admin" title={sectionTitles[section]}>
+        <p className="text-sm text-[#6B6B6B]">
+          Chargement de l'administration…
+        </p>
+      </DashboardLayout>
+    );
+  }
+
+  const filteredUsers = users.filter((user) => {
+    const matchesSearch = `${user.name} ${user.email}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
+
+    const matchesRole =
+      roleFilter === "Tous" || user.role === roleFilter;
+
+    return matchesSearch && matchesRole;
+  });
+
+  return (
+    <DashboardLayout role="admin" title={sectionTitles[section]}>
+      {section === "dashboard" && (
+        <div className="space-y-7">
+          <AdminMetricCards metrics={dashboard.metrics} />
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <section className="border border-black bg-white p-7">
+              <p className="eyebrow">Vendeurs</p>
+              <h2 className="mt-2 font-serif text-4xl">
+                Demandes en attente
+              </h2>
+
+              <div className="mt-7 space-y-4">
+                {vendors
+                  .filter((vendor) => vendor.status === "En attente")
+                  .map((vendor) => (
+                    <div
+                      key={vendor.id}
+                      className="flex items-center justify-between border-b border-neutral-200 pb-4"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold">
+                          {vendor.shop}
+                        </p>
+                        <p className="mt-1 text-xs text-[#6B6B6B]">
+                          {vendor.owner} · {vendor.city}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateVendorStatus(vendor.id, "Approuvé")
+                        }
+                        className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                      >
+                        Approuver
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </section>
+
+            <section className="border border-black bg-white p-7">
+              <p className="eyebrow">Modération</p>
+              <h2 className="mt-2 font-serif text-4xl">Avis signalés</h2>
+
+              <div className="mt-7 space-y-4">
+                {dashboard.flaggedReviews.map((review) => (
+                  <div
+                    key={review.id}
+                    className="border-b border-neutral-200 pb-4"
+                  >
+                    <div className="flex justify-between gap-4">
+                      <p className="text-sm font-semibold">
+                        {review.product}
+                      </p>
+                      <ShieldAlert size={18} className="text-[#B3261E]" />
+                    </div>
+                    <p className="mt-2 text-xs text-[#6B6B6B]">
+                      {review.reason}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {section === "utilisateurs" && (
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Comptes</p>
+              <h2 className="mt-2 font-serif text-4xl">Utilisateurs</h2>
+            </div>
+
+            <div className="flex gap-3">
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Rechercher"
+                className="border border-black px-4 py-3 text-sm"
+              />
+
+              <select
+                value={roleFilter}
+                onChange={(event) => setRoleFilter(event.target.value)}
+                className="border border-black px-3 text-sm"
+              >
+                <option>Tous</option>
+                <option>Client</option>
+                <option>Vendeur</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-8 overflow-x-auto border border-black bg-white">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+                <tr>
+                  <th className="p-5">Utilisateur</th>
+                  <th className="p-5">Rôle</th>
+                  <th className="p-5">Statut</th>
+                  <th className="p-5">Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredUsers.map((user) => (
+                  <tr
+                    key={user.id}
+                    className="border-b border-neutral-200"
+                  >
+                    <td className="p-5">
+                      <p className="font-semibold">{user.name}</p>
+                      <p className="mt-1 text-xs text-[#6B6B6B]">
+                        {user.email}
+                      </p>
+                    </td>
+                    <td className="p-5">{user.role}</td>
+                    <td className="p-5">{user.status}</td>
+                    <td className="p-5">
+                      <button
+                        type="button"
+                        onClick={() => toggleUserStatus(user.id)}
+                        className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                      >
+                        {user.status === "Suspendu"
+                          ? "Réactiver"
+                          : "Suspendre"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {section === "vendeurs" && (
+        <div className="overflow-x-auto border border-black bg-white">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+              <tr>
+                <th className="p-5">Boutique</th>
+                <th className="p-5">Propriétaire</th>
+                <th className="p-5">Ville</th>
+                <th className="p-5">Statut</th>
+                <th className="p-5">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {vendors.map((vendor) => (
+                <tr key={vendor.id} className="border-b border-neutral-200">
+                  <td className="p-5 font-semibold">{vendor.shop}</td>
+                  <td className="p-5">{vendor.owner}</td>
+                  <td className="p-5">{vendor.city}</td>
+                  <td className="p-5">{vendor.status}</td>
+                  <td className="p-5">
+                    {vendor.status === "En attente" && (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateVendorStatus(vendor.id, "Approuvé")
+                          }
+                          className="grid h-8 w-8 place-items-center border border-black"
+                          aria-label="Approuver le vendeur"
+                        >
+                          <Check size={15} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateVendorStatus(vendor.id, "Refusé")
+                          }
+                          className="grid h-8 w-8 place-items-center border border-black"
+                          aria-label="Refuser le vendeur"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {section === "produits" && (
+        <div className="overflow-x-auto border border-black bg-white">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+              <tr>
+                <th className="p-5">Produit</th>
+                <th className="p-5">Vendeur</th>
+                <th className="p-5">Prix</th>
+                <th className="p-5">Stock</th>
+                <th className="p-5">Action</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {products.map((product) => (
+                <tr key={product.id} className="border-b border-neutral-200">
+                  <td className="p-5 font-semibold">{product.name}</td>
+                  <td className="p-5">{product.sellerName}</td>
+                  <td className="p-5">{formatPrice(product.price)}</td>
+                  <td className="p-5">{product.stock}</td>
+                  <td className="p-5">
+                    <button
+                      type="button"
+                      className="grid h-8 w-8 place-items-center border border-black"
+                      aria-label={`Voir ${product.name}`}
+                    >
+                      <Eye size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {section === "commandes" && (
+        <div className="overflow-x-auto border border-black bg-white">
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+              <tr>
+                <th className="p-5">Commande</th>
+                <th className="p-5">Client</th>
+                <th className="p-5">Statut</th>
+                <th className="p-5">Total</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.id} className="border-b border-neutral-200">
+                  <td className="p-5 font-semibold">{order.id}</td>
+                  <td className="p-5">{order.customerName}</td>
+                  <td className="p-5">{order.status}</td>
+                  <td className="p-5">{formatPrice(order.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {section === "categories" && (
+        <div className="max-w-2xl border border-black bg-white p-7">
+          <p className="eyebrow">Catalogue</p>
+          <h2 className="mt-2 font-serif text-4xl">Catégories</h2>
+
+          <div className="mt-7 space-y-3">
+            {[
+              "Femme",
+              "Homme",
+              "Sacs",
+              "Voyage",
+              "Accessoires",
+              "Cadeaux",
+            ].map((category) => (
+              <div
+                key={category}
+                className="flex items-center justify-between border-b border-neutral-200 py-4"
+              >
+                <span>{category}</span>
+                <button type="button" className="text-xs underline">
+                  Modifier
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <button type="button" className="luxury-button mt-7">
+            Ajouter une catégorie
+          </button>
+        </div>
+      )}
+
+      {section === "contenu" && (
+  <div className="max-w-4xl space-y-6">
+    <section className="border border-black bg-white p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="eyebrow">Page d'accueil</p>
+          <h2 className="mt-2 font-serif text-4xl">Hero vidéo</h2>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setHeroActive((value) => !value)}
+          className="flex items-center gap-2 text-sm"
+        >
+          {heroActive ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
+          {heroActive ? "Actif" : "Inactif"}
+        </button>
+      </div>
+
+      <label className="mt-7 block border border-dashed border-black p-5 text-sm">
+        Remplacer la vidéo Hero
+
+        <input
+          type="file"
+          accept="video/mp4,video/webm"
+          className="mt-3 block"
+          onChange={(event) => {
+  const file = event.target.files?.[0];
+
+  if (
+    !file ||
+    !ALLOWED_VIDEO_TYPES.has(file.type) ||
+    file.size > MAX_VIDEO_SIZE
+  ) {
+    event.target.value = "";
+    setSelectedVideoName("");
+    return;
+  }
+
+  setSelectedVideoName(file.name);
+}}
+        
+        
+        
+        />
+
+        <p className="mt-2 text-xs text-[#6B6B6B]">
+          MP4 ou WebM — 25 Mo maximum.
+        </p>
+      </label>
+
+      {typeof heroPreview === "string" &&
+        heroPreview.startsWith("blob:") && (
+          <video
+            controls
+            playsInline
+            className="mt-5 max-h-72 w-full"
+          >
+            <source src={sanitizeVideoSource(heroPreview)} type="video/mp4" />
+            Votre navigateur ne prend pas en charge la vidéo.
+          </video>
+        )}
+
+      <button
+        type="button"
+        onClick={() => success("Le contenu d'accueil a été publié.")}
+        className="luxury-button mt-6"
+      >
+        Publier les modifications
+      </button>
+    </section>
+
+    <section className="border border-black bg-white p-7">
+      <p className="eyebrow">Bannières</p>
+      <h2 className="mt-2 font-serif text-4xl">
+        Ordre d'affichage
+      </h2>
+      <p className="mt-5 text-sm text-[#6B6B6B]">
+        Utilisez les boutons de déplacement lors de la connexion à
+        l&apos;API réelle.
+      </p>
+    </section>
+  </div>
+)}
+
+      {section === "avis" && (
+        <div className="space-y-4">
+          {dashboard.flaggedReviews.map((review) => (
+            <article
+              key={review.id}
+              className="border border-black bg-white p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="font-semibold">{review.product}</p>
+                  <p className="mt-1 text-xs text-[#6B6B6B]">
+                    {review.author}
+                  </p>
+                </div>
+
+                <span className="border border-[#B3261E] px-3 py-2 text-xs text-[#B3261E]">
+                  {review.reason}
+                </span>
+              </div>
+
+              <div className="mt-6 flex gap-3">
+                <button type="button" className="luxury-button">
+                  Conserver
+                </button>
+                <button
+                  type="button"
+                  className="luxury-button luxury-button--secondary"
+                >
+                  Supprimer
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {section === "parametres" && (
+        <div className="max-w-2xl border border-black bg-white p-7">
+          <p className="eyebrow">Plateforme</p>
+          <h2 className="mt-2 font-serif text-4xl">Paramètres</h2>
+
+          <div className="mt-8 space-y-6">
+            <input className="luxury-input" defaultValue="MAISON ÉLARA" />
+            <input
+              className="luxury-input"
+              defaultValue="service@maison-elara.fr"
+            />
+            <button type="button" className="luxury-button">
+              Enregistrer
+            </button>
+          </div>
+        </div>
+      )}
+    </DashboardLayout>
+  );
+}

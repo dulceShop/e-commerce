@@ -1,122 +1,192 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { Route, Routes } from "react-router-dom";
+import PublicLayout from "./layouts/PublicLayout";
+import ProtectedRoute from "./components/routing/ProtectedRoute";
+
+import HomePage from "./pages/HomePage";
+import CatalogPage from "./pages/CatalogPage";
+import ProductPage from "./pages/ProductPage";
+import CartPage from "./pages/CartPage";
+import CheckoutPage from "./pages/CheckoutPage";
+import WishlistPage from "./pages/WishlistPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import AccountPage from "./pages/AccountPage";
+import ServiceClientPage from "./pages/ServiceClientPage";
+import MaisonPage from "./pages/MaisonPage";
+import LegalPage from "./pages/LegalPage";
+import NotFoundPage from "./pages/NotFoundPage";
+import SellerDashboardPage from "./pages/SellerDashboardPage";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <Routes>
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/categorie/:slug" element={<CatalogPage />} />
+        <Route path="/produit/:id" element={<ProductPage />} />
+        <Route path="/panier" element={<CartPage />} />
+        <Route path="/favoris" element={<WishlistPage />} />
+        <Route path="/connexion" element={<LoginPage />} />
+        <Route path="/inscription" element={<RegisterPage />} />
+        <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+        <Route path="/service-client" element={<ServiceClientPage />} />
+        <Route path="/la-maison" element={<MaisonPage />} />
+        <Route path="/mentions-legales" element={<LegalPage />} />
 
-      <div className="ticks"></div>
+        <Route
+          path="/commande"
+          element={
+            <ProtectedRoute>
+              <CheckoutPage />
+            </ProtectedRoute>
+          }
+        />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <Route
+          path="/compte"
+          element={
+            <ProtectedRoute>
+              <AccountPage />
+            </ProtectedRoute>
+          }
+        />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+
+      <Route
+        path="/vendeur"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="dashboard" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/produits"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="produits" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/commandes"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="commandes" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/stock"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="stock" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/statistiques"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="statistiques" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/avis"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="avis" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendeur/parametres"
+        element={
+          <ProtectedRoute allowedRoles={["vendeur"]}>
+            <SellerDashboardPage section="parametres" />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="dashboard" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/utilisateurs"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="utilisateurs" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/vendeurs"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="vendeurs" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/produits"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="produits" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/commandes"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="commandes" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/categories"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="categories" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/contenu"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="contenu" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/avis"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="avis" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/parametres"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminDashboardPage section="parametres" />
+          </ProtectedRoute>
+        }
+      />
+    </Routes>
+  );
 }
 
-export default App
+export default App;
