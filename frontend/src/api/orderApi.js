@@ -1,7 +1,7 @@
 import initialOrders from "../data/orders.json";
 import { createId, delay, readStorage, writeStorage } from "./mockApi";
 
-const LOCAL_ORDERS_KEY = "elara_orders";
+const LOCAL_ORDERS_KEY = "dulceshop_orders";
 
 function getAllOrders() {
   return [...readStorage(LOCAL_ORDERS_KEY, []), ...initialOrders];

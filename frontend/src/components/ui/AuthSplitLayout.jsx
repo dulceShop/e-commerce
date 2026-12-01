@@ -15,7 +15,7 @@ export default function AuthSplitLayout({ title, quote, children }) {
           <blockquote className="max-w-lg">
             <p className="editorial-title text-6xl leading-tight">“{quote}”</p>
             <footer className="mt-7 text-[0.6875rem] font-semibold tracking-[0.15em] uppercase">
-              MAISON ÉLARA
+              DULCESHOP
             </footer>
           </blockquote>
         </div>
@@ -23,7 +23,7 @@ export default function AuthSplitLayout({ title, quote, children }) {
 
       <section className="flex items-center justify-center px-5 py-16 sm:px-10">
         <div className="w-full max-w-md">
-          <p className="eyebrow">MAISON ÉLARA</p>
+          <p className="eyebrow">DULCESHOP</p>
           <h1 className="editorial-title mt-4 text-6xl">{title}</h1>
           {children}
         </div>

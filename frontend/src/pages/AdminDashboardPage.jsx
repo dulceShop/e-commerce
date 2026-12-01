@@ -546,10 +546,10 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
           <h2 className="mt-2 font-serif text-4xl">Paramètres</h2>
 
           <div className="mt-8 space-y-6">
-            <input className="luxury-input" defaultValue="MAISON ÉLARA" />
+            <input className="luxury-input" defaultValue="DulceShop" />
             <input
               className="luxury-input"
-              defaultValue="service@maison-elara.fr"
+              defaultValue="service@dulceshop.example"
             />
             <button type="button" className="luxury-button">
               Enregistrer

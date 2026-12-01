@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { loginRequest, registerRequest } from "../api/authApi";
 
 const AuthContext = createContext(null);
-const AUTH_STORAGE_KEY = "elara_auth_user";
+const AUTH_STORAGE_KEY = "dulceshop_auth_user";
 
 function readInitialUser() {
   try {

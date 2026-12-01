@@ -1,7 +1,7 @@
 import initialProducts from "../data/products.json";
 import { createId, delay, readStorage, writeStorage } from "./mockApi";
 
-const CUSTOM_PRODUCTS_KEY = "elara_custom_products";
+const CUSTOM_PRODUCTS_KEY = "dulceshop_custom_products";
 
 function getAllProducts() {
   const customProducts = readStorage(CUSTOM_PRODUCTS_KEY, []);

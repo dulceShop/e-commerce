@@ -1,11 +1,11 @@
 export const BRAND = {
-  name: "MAISON ÉLARA",
-  shortName: "ÉLARA",
+  name: "DULCESHOP",
+  shortName: "DULCESHOP",
   slogan: "L'Art du Voyage",
   announcement: "Livraison offerte et retours gratuits",
-  locale: "France — Français",
-  currency: "EUR",
-  email: "service@maison-elara.fr",
+  locale: "Maroc — Français",
+  currency: "MAD",
+  email: "service@dulceshop.example",
 };
 
 export const MEDIA = {

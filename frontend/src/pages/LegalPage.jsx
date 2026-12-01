@@ -8,8 +8,8 @@ export default function LegalPage() {
         <section>
           <h2 className="editorial-title text-3xl text-black">Éditeur</h2>
           <p className="mt-3">
-            MAISON ÉLARA est une marque fictive créée dans le cadre d&apos;un projet
-            académique. Aucun paiement réel ni aucune vente réelle ne sont effectués.
+            DulceShop est un projet académique de plateforme e-commerce de mode et
+            d&apos;accessoires. Aucun paiement réel ni aucune vente réelle ne sont effectués.
           </p>
         </section>
 

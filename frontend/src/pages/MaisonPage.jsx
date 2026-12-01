@@ -14,13 +14,13 @@ export default function MaisonPage() {
 
       <SectionReveal className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-10 lg:grid-cols-2 lg:py-28">
         <div className="aspect-[4/5] bg-[#F5F0E8]">
-          <img src="/media/savoir-faire-poster.jpg" alt="Atelier MAISON ÉLARA" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
+          <img src="/media/savoir-faire-poster.jpg" alt="Atelier DulceShop" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.opacity = "0"; }} />
         </div>
         <div className="flex flex-col justify-center">
           <p className="eyebrow">Depuis 2026</p>
           <h2 className="editorial-title mt-4 text-5xl">Une vision du voyage</h2>
           <p className="mt-6 text-sm leading-8 text-[#6B6B6B]">
-            MAISON ÉLARA imagine des objets et des silhouettes pour celles et ceux qui
+            DulceShop imagine des objets et des silhouettes pour celles et ceux qui
             considèrent le voyage comme un art de vivre. Chaque création privilégie
             la justesse des proportions, la noblesse des matières et la pérennité.
           </p>
