@@ -18,9 +18,9 @@ export default function CartPage() {
   function applyPromo(event) {
     event.preventDefault();
 
-    if (promoCode.trim().toUpperCase() === "ELARA10") {
+    if (promoCode.trim().toUpperCase() === "DULCE10") {
       setDiscount(Math.round(subtotal * 0.1));
-      success("Le code ELARA10 a été appliqué.");
+      success("Le code DULCE10 a été appliqué.");
     } else {
       setDiscount(0);
       error("Ce code promotionnel n'est pas valide.");

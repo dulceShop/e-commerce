@@ -1,4 +1,4 @@
-# Médias MAISON ÉLARA
+# Médias DulceShop
 
 Les chemins utilisés par l’application sont :
 

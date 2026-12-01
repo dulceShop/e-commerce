@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 const CartContext = createContext(null);
-const CART_STORAGE_KEY = "elara_cart";
+const CART_STORAGE_KEY = "dulceshop_cart";
 
 function readInitialCart() {
   try {

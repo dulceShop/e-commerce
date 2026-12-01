@@ -58,7 +58,7 @@ function PortraitVideoCard({ title, text, poster, video, to }) {
 
       <div className="absolute inset-0 bg-black/20" />
       <div className="absolute right-6 bottom-6 left-6 text-white">
-        <p className="eyebrow">MAISON ÉLARA</p>
+        <p className="eyebrow">DULCESHOP</p>
         <h2 className="editorial-title mt-3 text-5xl">{title}</h2>
         <p className="mt-3 max-w-sm text-sm leading-6">{text}</p>
         <span className="mt-6 inline-block border-b border-white pb-1 text-[0.6875rem] font-semibold tracking-[0.15em] uppercase">
@@ -137,7 +137,7 @@ export default function HomePage() {
       return;
     }
 
-    success("Bienvenue dans l'univers MAISON ÉLARA.");
+    success("Bienvenue chez DulceShop.");
     event.currentTarget.reset();
   }
 
@@ -165,7 +165,7 @@ export default function HomePage() {
         {videoUnavailable && (
           <img
             src={MEDIA.heroPoster}
-            alt="Collection MAISON ÉLARA"
+            alt="Collection DulceShop"
             className="absolute inset-0 h-full w-full object-cover"
           />
         )}
@@ -288,7 +288,7 @@ export default function HomePage() {
       <SectionReveal className="mx-auto max-w-[1600px] px-5 py-4 sm:px-10 lg:py-10">
         <div className="mb-8">
           <p className="eyebrow">Explorer</p>
-          <h2 className="editorial-title mt-3 text-5xl sm:text-6xl">Les univers Élara</h2>
+          <h2 className="editorial-title mt-3 text-5xl sm:text-6xl">Nos univers</h2>
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -358,7 +358,7 @@ export default function HomePage() {
             <h2 className="editorial-title mt-4 text-5xl sm:text-6xl">
               Vendez sur
               <br />
-              MAISON ÉLARA
+              DulceShop
             </h2>
           </div>
           <div className="lg:pb-2">

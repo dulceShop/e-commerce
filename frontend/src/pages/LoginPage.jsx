@@ -148,7 +148,7 @@ export default function LoginPage() {
       </div>
 
       <p className="mt-8 text-center text-sm text-[#6B6B6B]">
-        Nouveau chez MAISON ÉLARA ?{" "}
+        Nouveau chez DulceShop ?{" "}
         <Link to="/inscription" className="text-black underline">
           Créer un compte
         </Link>

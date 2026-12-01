@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 const WishlistContext = createContext(null);
-const WISHLIST_STORAGE_KEY = "elara_wishlist";
+const WISHLIST_STORAGE_KEY = "dulceshop_wishlist";
 
 function readInitialWishlist() {
   try {
