@@ -1,68 +1,99 @@
-import demoUsers from "../data/users.json";
-import { createId, delay } from "./mockApi";
+import { ApiError, apiRequest, clearToken, setToken } from "./http";
+import { delay } from "./mockApi";
 
-let registeredUsersInMemory = [];
+// Rôles du backend (Spring) -> rôles utilisés par l'interface.
+const ROLE_MAP = { CUSTOMER: "client", SELLER: "vendeur", ADMIN: "admin" };
 
-function toPublicUser(user) {
-  const { password, ...publicUser } = user;
-  return publicUser;
+function toFrontendUser(profile) {
+  return {
+    id: profile.id,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    email: profile.email,
+    phone: profile.phone ?? "",
+    role: ROLE_MAP[profile.role] ?? "client",
+    status: "active",
+  };
 }
 
-function getAllUsers() {
-  return [...demoUsers, ...registeredUsersInMemory];
+function firstFieldError(error) {
+  const messages = Object.values(error.fieldErrors ?? {});
+  return messages.length > 0 ? messages[0] : null;
 }
 
 export async function loginRequest({ email, password }) {
-  const normalizedEmail = email.trim().toLocaleLowerCase("fr");
+  try {
+    const auth = await apiRequest("/api/auth/login", {
+      method: "POST",
+      auth: false,
+      body: { email: email.trim().toLowerCase(), password },
+    });
 
-  const user = getAllUsers().find(
-    (candidate) =>
-      candidate.email.toLocaleLowerCase("fr") === normalizedEmail &&
-      candidate.password === password,
-  );
+    setToken(auth.token);
+    return toFrontendUser(await apiRequest("/api/me"));
+  } catch (error) {
+    clearToken();
 
-  if (!user) {
-    await delay(null);
-    throw new Error("Adresse e-mail ou mot de passe incorrect.");
+    if (error instanceof ApiError && error.status === 401) {
+      throw new Error("Adresse e-mail ou mot de passe incorrect.");
+    }
+
+    throw error;
   }
-
-  if (user.status === "suspended") {
-    await delay(null);
-    throw new Error("Ce compte est actuellement suspendu.");
-  }
-
-  return delay(toPublicUser(user));
 }
 
 export async function registerRequest(formData) {
-  const users = getAllUsers();
-  const normalizedEmail = formData.email.trim().toLocaleLowerCase("fr");
+  try {
+    await apiRequest("/api/auth/register", {
+      method: "POST",
+      auth: false,
+      body: {
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        email: formData.email.trim().toLowerCase(),
+        password: formData.password,
+        phone: formData.phone.trim(),
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      throw new Error("Un compte existe déjà avec cette adresse e-mail.");
+    }
 
-  if (users.some((user) => user.email.toLocaleLowerCase("fr") === normalizedEmail)) {
-    await delay(null);
-    throw new Error("Un compte existe déjà avec cette adresse e-mail.");
+    if (error instanceof ApiError && error.status === 400) {
+      throw new Error(firstFieldError(error) ?? "Informations invalides.");
+    }
+
+    throw error;
   }
 
-  const role = formData.role === "vendeur" ? "vendeur" : "client";
-
-  const newUser = {
-    id: createId("user"),
-    firstName: formData.firstName.trim(),
-    lastName: formData.lastName.trim(),
-    email: normalizedEmail,
+  const user = await loginRequest({
+    email: formData.email,
     password: formData.password,
-    phone: formData.phone.trim(),
-    role,
-    civilite: formData.civilite,
-    shopName: role === "vendeur" ? formData.shopName.trim() : "",
-    city: role === "vendeur" ? formData.city.trim() : "",
-    shopDescription: role === "vendeur" ? formData.shopDescription.trim() : "",
-    status: role === "vendeur" ? "pending" : "active",
-  };
+  });
 
-  registeredUsersInMemory = [...registeredUsersInMemory, newUser];
+  if (formData.role !== "vendeur") {
+    return user;
+  }
 
-  return delay(toPublicUser(newUser));
+  // Un vendeur s'inscrit comme client, puis demande l'ouverture de sa boutique.
+  // Un administrateur doit l'approuver avant qu'il devienne vendeur.
+  try {
+    await apiRequest("/api/seller-profiles", {
+      method: "POST",
+      body: {
+        shopName: formData.shopName.trim(),
+        shopDescription: formData.shopDescription.trim(),
+      },
+    });
+  } catch {
+    clearToken();
+    throw new Error(
+      "Votre compte est créé, mais la demande de boutique a échoué. Connectez-vous puis réessayez.",
+    );
+  }
+
+  return { ...user, status: "pending" };
 }
 
 export async function requestPasswordReset(email) {
