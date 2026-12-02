@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { loginRequest, registerRequest } from "../api/authApi";
+import { AUTH_EXPIRED_EVENT, clearToken, getToken } from "../api/http";
 
 const AuthContext = createContext(null);
 const AUTH_STORAGE_KEY = "dulceshop_auth_user";
 
 function readInitialUser() {
   try {
+    // Sans jeton, l'utilisateur mémorisé n'est plus connecté.
+    if (!getToken()) return null;
+
     return JSON.parse(window.localStorage.getItem(AUTH_STORAGE_KEY)) || null;
   } catch {
     return null;
@@ -23,6 +27,16 @@ export function AuthProvider({ children }) {
       window.localStorage.removeItem(AUTH_STORAGE_KEY);
     }
   }, [user]);
+
+  // Le backend a refusé le jeton (expiré ou invalide) : on déconnecte.
+  useEffect(() => {
+    function handleExpired() {
+      setUser(null);
+    }
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, []);
 
   async function login(credentials) {
     setIsLoading(true);
@@ -49,6 +63,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    clearToken();
     setUser(null);
   }
 
