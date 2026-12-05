@@ -69,19 +69,23 @@ export default function ProductPage() {
 
   const liked = isWishlisted(product.id);
 
-  function handleAddToCart() {
-    if (!selectedSize) {
+  async function handleAddToCart() {
+    if (product.sizes.length > 0 && !selectedSize) {
       error("Veuillez sélectionner une taille.");
       return;
     }
 
-    addItem(product, {
-      size: selectedSize,
-      color: selectedColor,
-      quantity
-    });
+    try {
+      await addItem(product, {
+        size: selectedSize,
+        color: selectedColor,
+        quantity
+      });
 
-    success(`${product.name} a été ajouté au panier.`);
+      success(`${product.name} a été ajouté au panier.`);
+    } catch (requestError) {
+      error(requestError.message || "Impossible d'ajouter ce produit au panier.");
+    }
   }
 
   function handleWishlist() {
