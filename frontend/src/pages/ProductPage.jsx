@@ -189,44 +189,48 @@ export default function ProductPage() {
           <p className="mt-5 text-lg">{formatPrice(product.price)}</p>
           <p className="mt-6 text-sm leading-7 text-[#6B6B6B]">{product.description}</p>
 
-          <div className="mt-9">
-            <p className="eyebrow mb-4">Couleur — {selectedColor}</p>
-            <div className="flex gap-3">
-              {product.colors.map((color) => (
-                <button
-                  key={color.name}
-                  type="button"
-                  title={color.name}
-                  aria-label={`Choisir la couleur ${color.name}`}
-                  onClick={() => setSelectedColor(color.name)}
-                  className={`grid h-9 w-9 place-items-center rounded-full border ${
-                    selectedColor === color.name ? "border-black" : "border-transparent"
-                  }`}
-                >
-                  <span
-                    className="block h-6 w-6 rounded-full border border-black/20"
-                    style={{ backgroundColor: color.hex }}
-                  />
-                </button>
-              ))}
+          {product.colors.length > 0 && (
+            <div className="mt-9">
+              <p className="eyebrow mb-4">Couleur — {selectedColor}</p>
+              <div className="flex gap-3">
+                {product.colors.map((color) => (
+                  <button
+                    key={color.name}
+                    type="button"
+                    title={color.name}
+                    aria-label={`Choisir la couleur ${color.name}`}
+                    onClick={() => setSelectedColor(color.name)}
+                    className={`grid h-9 w-9 place-items-center rounded-full border ${
+                      selectedColor === color.name ? "border-black" : "border-transparent"
+                    }`}
+                  >
+                    <span
+                      className="block h-6 w-6 rounded-full border border-black/20"
+                      style={{ backgroundColor: color.hex }}
+                    />
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="mt-8">
-            <label htmlFor="product-size" className="eyebrow mb-4 block">
-              Taille
-            </label>
-            <select
-              id="product-size"
-              value={selectedSize}
-              onChange={(event) => setSelectedSize(event.target.value)}
-              className="w-full border border-black bg-white px-4 py-4 text-sm outline-none"
-            >
-              {product.sizes.map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
-          </div>
+          {product.sizes.length > 0 && (
+            <div className="mt-8">
+              <label htmlFor="product-size" className="eyebrow mb-4 block">
+                Taille
+              </label>
+              <select
+                id="product-size"
+                value={selectedSize}
+                onChange={(event) => setSelectedSize(event.target.value)}
+                className="w-full border border-black bg-white px-4 py-4 text-sm outline-none"
+              >
+                {product.sizes.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="mt-8 flex items-center justify-between">
             <p className="eyebrow">Quantité</p>
@@ -258,10 +262,10 @@ export default function ProductPage() {
             <Accordion
               items={[
                 { title: "Description", content: product.longDescription },
-                { title: "Matières", content: product.material },
+                ...(product.material ? [{ title: "Matières", content: product.material }] : []),
                 {
                   title: "Livraison et retours",
-                  content: "Livraison standard offerte en France métropolitaine. Retours gratuits sous 30 jours."
+                  content: "Livraison standard offerte. Retours gratuits sous 30 jours."
                 }
               ]}
             />

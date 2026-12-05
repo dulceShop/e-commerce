@@ -64,7 +64,7 @@ export default function ProductCard({ product, priority = false }) {
             <h3 className="text-[0.6875rem] font-semibold tracking-[0.12em] uppercase">
               {product.name}
             </h3>
-            <p className="mt-2 text-xs text-[#6B6B6B]">{product.material}</p>
+            <p className="mt-2 text-xs text-[#6B6B6B]">{product.categoryName}</p>
           </div>
           <p className="shrink-0 text-sm">{formatPrice(product.price)}</p>
         </div>
