@@ -1,34 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Filter, SlidersHorizontal, X } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { getProducts } from "../api/productApi";
+import { getCategories, getProducts } from "../api/productApi";
 import ProductCard from "../components/ui/ProductCard";
 import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
 
-const categoryNames = {
-  nouveautes: "Nouveautés",
-  femme: "Femme",
-  homme: "Homme",
-  sacs: "Sacs",
-  voyage: "Voyage",
-  accessoires: "Accessoires",
-  cadeaux: "Cadeaux"
-};
-
-const availableColors = ["noir", "ivoire", "sable", "cognac", "marine", "bordeaux", "anthracite", "camel", "or", "brun"];
-const availableMaterials = ["Cuir", "Soie", "Laine", "Toile", "Polycarbonate"];
-
 function FilterContent({ filters, onChange, onReset }) {
-  function toggleArrayValue(key, value) {
-    const currentValues = filters[key];
-    onChange({
-      ...filters,
-      [key]: currentValues.includes(value)
-        ? currentValues.filter((item) => item !== value)
-        : [...currentValues, value]
-    });
-  }
-
   return (
     <div className="space-y-8">
       <div>
@@ -53,46 +30,6 @@ function FilterContent({ filters, onChange, onReset }) {
         </div>
       </div>
 
-      <div>
-        <p className="eyebrow mb-4">Couleur</p>
-        <div className="flex flex-wrap gap-2">
-          {availableColors.map((color) => (
-            <button
-              key={color}
-              type="button"
-              onClick={() => toggleArrayValue("colors", color)}
-              className={`border px-3 py-2 text-[0.625rem] font-semibold tracking-[0.12em] uppercase ${
-                filters.colors.includes(color)
-                  ? "border-black bg-black text-white"
-                  : "border-black bg-white"
-              }`}
-            >
-              {color}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="eyebrow mb-4">Matière</p>
-        <div className="flex flex-wrap gap-2">
-          {availableMaterials.map((material) => (
-            <button
-              key={material}
-              type="button"
-              onClick={() => toggleArrayValue("materials", material)}
-              className={`border px-3 py-2 text-[0.625rem] font-semibold tracking-[0.12em] uppercase ${
-                filters.materials.includes(material)
-                  ? "border-black bg-black text-white"
-                  : "border-black bg-white"
-              }`}
-            >
-              {material}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <button
         type="button"
         className="text-[0.6875rem] font-semibold tracking-[0.15em] uppercase underline"
@@ -113,9 +50,8 @@ export default function CatalogPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [sort, setSort] = useState("newest");
+  const [categories, setCategories] = useState([]);
   const [filters, setFilters] = useState({
-    colors: [],
-    materials: [],
     minPrice: "",
     maxPrice: ""
   });
@@ -134,8 +70,6 @@ export default function CatalogPage() {
       const response = await getProducts({
         category,
         search: query,
-        colors: filters.colors,
-        materials: filters.materials,
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
         sort,
@@ -154,19 +88,26 @@ export default function CatalogPage() {
   }
 
   useEffect(() => {
+    getCategories().then(setCategories).catch(() => setCategories([]));
+  }, []);
+
+  useEffect(() => {
     loadProducts(1);
   }, [category, query, sort, filters]);
 
   function resetFilters() {
     setFilters({
-      colors: [],
-      materials: [],
       minPrice: "",
       maxPrice: ""
     });
   }
 
-  const title = query ? `Résultats pour « ${query} »` : categoryNames[slug] || "Catalogue";
+  const categoryLabel = categories.find((item) => item.slug === slug)?.label;
+  const title = query
+    ? `Résultats pour « ${query} »`
+    : slug === "nouveautes"
+      ? "Nouveautés"
+      : categoryLabel || "Catalogue";
 
   return (
     <div className="mx-auto max-w-[1600px] px-5 py-10 sm:px-10 lg:py-16">
