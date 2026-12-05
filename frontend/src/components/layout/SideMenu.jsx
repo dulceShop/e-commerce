@@ -1,37 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Link } from "react-router-dom";
+import { getCategories } from "../../api/productApi";
 import { BRAND } from "../../config/brand";
 import { useAuth } from "../../context/AuthContext";
 
-const menuItems = [
-  { label: "Nouveautés", to: "/categorie/nouveautes" },
-  {
-    label: "Femme",
-    children: [
-      { label: "Prêt-à-porter", to: "/categorie/femme" },
-      { label: "Sacs", to: "/categorie/sacs" },
-      { label: "Accessoires", to: "/categorie/accessoires" }
-    ]
-  },
-  {
-    label: "Homme",
-    children: [
-      { label: "Prêt-à-porter", to: "/categorie/homme" },
-      { label: "Sacs", to: "/categorie/sacs" },
-      { label: "Accessoires", to: "/categorie/accessoires" }
-    ]
-  },
-  { label: "Sacs", to: "/categorie/sacs" },
-  { label: "Voyage", to: "/categorie/voyage" },
-  { label: "Cadeaux", to: "/categorie/cadeaux" },
-  { label: "La Maison", to: "/la-maison" }
-];
 
 export default function SideMenu({ isOpen, onClose }) {
   const [activeMenu, setActiveMenu] = useState(null);
   const panelRef = useRef(null);
   const { user } = useAuth();
+  const [categories, setCategories] = useState([]);
+
+  useEffect(() => {
+    getCategories().then(setCategories).catch(() => setCategories([]));
+  }, []);
+
+  const menuItems = [
+    { label: "Nouveautés", to: "/categorie/nouveautes" },
+    ...categories.map((category) => ({
+      label: category.label,
+      to: `/categorie/${category.slug}`
+    })),
+    { label: "La Maison", to: "/la-maison" }
+  ];
 
   useEffect(() => {
     if (!isOpen) {
