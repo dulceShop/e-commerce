@@ -9,7 +9,7 @@ import {
   VolumeX
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getFeaturedProducts } from "../api/productApi";
+import { getCategories, getFeaturedProducts } from "../api/productApi";
 import { MEDIA } from "../config/brand";
 import ProductCard from "../components/ui/ProductCard";
 import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
@@ -71,6 +71,7 @@ function PortraitVideoCard({ title, text, poster, video, to }) {
 
 export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
@@ -86,6 +87,10 @@ export default function HomePage() {
       setIsVideoPlaying(false);
       videoRef.current?.pause();
     }
+  }, []);
+
+  useEffect(() => {
+    getCategories().then(setCategories).catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
@@ -184,7 +189,7 @@ export default function HomePage() {
             </p>
 
             <div className="mt-9 flex flex-wrap gap-3">
-              <Link to="/categorie/voyage" className="luxury-button luxury-button--secondary">
+              <Link to="/categorie/nouveautes" className="luxury-button luxury-button--secondary">
                 Découvrir
               </Link>
               <Link to="/categorie/nouveautes" className="luxury-button luxury-button--secondary">
@@ -281,7 +286,7 @@ export default function HomePage() {
           text="Des lignes libres, pensées pour accompagner chaque mouvement."
           poster={MEDIA.femmePoster}
           video={MEDIA.femmeVideo}
-          to="/categorie/femme"
+          to={categories[0] ? `/categorie/${categories[0].slug}` : "/categorie/nouveautes"}
         />
       </SectionReveal>
 
@@ -292,32 +297,34 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            ["Femme", "femme", "/media/product-4.jpg"],
-            ["Homme", "homme", "/media/product-7.jpg"],
-            ["Accessoires", "accessoires", "/media/product-10.jpg"],
-            ["Cadeaux", "cadeaux", "/media/product-12.jpg"]
-          ].map(([label, slug, image]) => (
-            <Link
-              key={slug}
-              to={`/categorie/${slug}`}
-              className="group relative aspect-[3/4] overflow-hidden bg-[#F5F0E8]"
-            >
-              <img
-                src={image}
-                alt={label}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                onError={(event) => {
-                  event.currentTarget.style.opacity = "0";
-                }}
-              />
-              <div className="absolute inset-0 bg-black/20" />
-              <span className="absolute right-4 bottom-4 font-serif text-3xl text-white sm:text-4xl">
-                {label}
-              </span>
-            </Link>
-          ))}
+          {categories.slice(0, 4).map(({ label, slug }) => {
+            const image =
+              featuredProducts.find((product) => product.categories[0] === slug)?.image ||
+              featuredProducts[0]?.image ||
+              "";
+
+            return (
+              <Link
+                key={slug}
+                to={`/categorie/${slug}`}
+                className="group relative aspect-[3/4] overflow-hidden bg-[#F5F0E8]"
+              >
+                <img
+                  src={image}
+                  alt={label}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                  onError={(event) => {
+                    event.currentTarget.style.opacity = "0";
+                  }}
+                />
+                <div className="absolute inset-0 bg-black/20" />
+                <span className="absolute right-4 bottom-4 font-serif text-3xl text-white sm:text-4xl">
+                  {label}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </SectionReveal>
 
@@ -344,7 +351,7 @@ export default function HomePage() {
             <h2 className="editorial-title mt-4 text-6xl leading-none sm:text-7xl">
               Le voyage commence ici
             </h2>
-            <Link to="/categorie/voyage" className="luxury-button luxury-button--secondary mt-8">
+            <Link to="/categorie/nouveautes" className="luxury-button luxury-button--secondary mt-8">
               Voir le film
             </Link>
           </div>
