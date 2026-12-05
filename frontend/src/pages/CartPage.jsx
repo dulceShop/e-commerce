@@ -15,6 +15,14 @@ export default function CartPage() {
 
   const total = Math.max(0, subtotal - discount);
 
+  async function handleCartAction(action) {
+    try {
+      await action();
+    } catch (requestError) {
+      error(requestError.message || "Impossible de modifier le panier.");
+    }
+  }
+
   function applyPromo(event) {
     event.preventDefault();
 
@@ -69,9 +77,15 @@ export default function CartPage() {
                       <Link to={`/produit/${item.product.id}`} className="text-sm font-semibold tracking-[0.1em] uppercase">
                         {item.product.name}
                       </Link>
-                      <p className="mt-2 text-xs text-[#6B6B6B]">
-                        {item.color} · {item.size}
-                      </p>
+                      {[item.color, item.size]
+                        .filter((value) => value && value !== "Standard" && value !== "Unique")
+                        .join(" · ") && (
+                        <p className="mt-2 text-xs text-[#6B6B6B]">
+                          {[item.color, item.size]
+                            .filter((value) => value && value !== "Standard" && value !== "Unique")
+                            .join(" · ")}
+                        </p>
+                      )}
                     </div>
                     <p className="text-sm sm:hidden">{formatPrice(item.product.price * item.quantity)}</p>
                   </div>
@@ -80,11 +94,11 @@ export default function CartPage() {
                     <QuantityStepper
                       value={item.quantity}
                       max={item.product.stock}
-                      onChange={(quantity) => updateQuantity(item.key, quantity)}
+                      onChange={(quantity) => handleCartAction(() => updateQuantity(item.key, quantity))}
                     />
                     <button
                       type="button"
-                      onClick={() => removeItem(item.key)}
+                      onClick={() => handleCartAction(() => removeItem(item.key))}
                       className="flex items-center gap-2 text-[0.625rem] font-semibold tracking-[0.12em] uppercase text-[#6B6B6B] hover:text-[#B3261E]"
                     >
                       <Trash2 size={15} />
