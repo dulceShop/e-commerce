@@ -1,124 +1,142 @@
-import initialProducts from "../data/products.json";
+import { apiRequest } from "./http";
 import { createId, delay, readStorage, writeStorage } from "./mockApi";
 
 const CUSTOM_PRODUCTS_KEY = "dulceshop_custom_products";
 
-function getAllProducts() {
-  const customProducts = readStorage(CUSTOM_PRODUCTS_KEY, []);
-  return [...initialProducts, ...customProducts];
+// Tri de l'interface -> paramètre `sort` du backend (vide = plus récents d'abord).
+const SORT_MAP = {
+  "price-asc": "price,asc",
+  "price-desc": "price,desc",
+};
+
+export function slugify(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
-function normalize(value) {
-  return String(value || "").toLocaleLowerCase("fr");
+// Produit du backend (ProductResponse) -> produit utilisé par l'interface.
+export function toFrontendProduct(product) {
+  return {
+    id: String(product.id),
+    reference: `DS-${String(product.id).padStart(4, "0")}`,
+    name: product.name,
+    description: product.description || "",
+    longDescription: product.description || "",
+    price: Number(product.price),
+    stock: product.stockQuantity,
+    active: true,
+    featured: false,
+    categories: product.categoryName ? [slugify(product.categoryName)] : [],
+    categoryName: product.categoryName || "",
+    sellerName: product.sellerName || "",
+    image: product.mainImageUrl || "",
+    secondaryImage: null,
+    // Pas encore gérés par le backend :
+    material: "",
+    colors: [],
+    sizes: [],
+    createdAt: product.createdAt,
+  };
+}
+
+let categoriesPromise = null;
+
+// Catégories du backend, mises en cache pour la durée de la session.
+export function getCategories() {
+  if (!categoriesPromise) {
+    categoriesPromise = apiRequest("/api/categories", { auth: false })
+      .then((categories) =>
+        categories.map((category) => ({
+          id: category.id,
+          slug: slugify(category.name),
+          label: category.name,
+        })),
+      )
+      .catch((error) => {
+        categoriesPromise = null;
+        throw error;
+      });
+  }
+
+  return categoriesPromise;
+}
+
+export function resetCategoriesCache() {
+  categoriesPromise = null;
 }
 
 export async function getProducts({
   category = "",
   search = "",
-  colors = [],
-  materials = [],
   minPrice = "",
   maxPrice = "",
   sort = "newest",
   page = 1,
   pageSize = 8,
 } = {}) {
-  let products = getAllProducts().filter((product) => product.active);
+  const params = new URLSearchParams();
+  params.set("page", String(page - 1));
+  params.set("size", String(Math.min(pageSize, 50)));
+
+  if (search.trim()) params.set("q", search.trim());
+  if (minPrice !== "") params.set("minPrice", String(minPrice));
+  if (maxPrice !== "") params.set("maxPrice", String(maxPrice));
+  if (SORT_MAP[sort]) params.set("sort", SORT_MAP[sort]);
 
   if (category) {
-    products = products.filter((product) => product.categories.includes(category));
+    const categories = await getCategories();
+    const match = categories.find((item) => item.slug === category);
+
+    // Catégorie inconnue : aucun résultat plutôt que tout le catalogue.
+    if (!match) {
+      return { items: [], total: 0, page, hasMore: false };
+    }
+
+    params.set("categoryId", String(match.id));
   }
 
-  if (search) {
-    const query = normalize(search);
-    products = products.filter((product) =>
-      [product.name, product.description, product.material, ...product.categories]
-        .map(normalize)
-        .some((value) => value.includes(query)),
-    );
-  }
+  const response = await apiRequest(`/api/products?${params}`, { auth: false });
 
-  if (colors.length > 0) {
-    products = products.filter((product) =>
-      product.colors.some((color) => colors.includes(normalize(color.name))),
-    );
-  }
-
-  if (materials.length > 0) {
-    products = products.filter((product) =>
-      materials.some((material) => normalize(product.material).includes(normalize(material))),
-    );
-  }
-
-  if (minPrice !== "") {
-    products = products.filter((product) => product.price >= Number(minPrice));
-  }
-
-  if (maxPrice !== "") {
-    products = products.filter((product) => product.price <= Number(maxPrice));
-  }
-
-  if (sort === "price-asc") {
-    products.sort((first, second) => first.price - second.price);
-  } else if (sort === "price-desc") {
-    products.sort((first, second) => second.price - first.price);
-  } else {
-    products.sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
-  }
-
-  const start = (page - 1) * pageSize;
-  const items = products.slice(start, start + pageSize);
-
-  return delay({
-    items,
-    total: products.length,
+  return {
+    items: response.content.map(toFrontendProduct),
+    total: response.totalElements,
     page,
-    hasMore: start + pageSize < products.length,
-  });
+    hasMore: response.page + 1 < response.totalPages,
+  };
 }
 
 export async function getProductById(id) {
-  const product = getAllProducts().find((item) => item.id === String(id));
+  try {
+    return toFrontendProduct(await apiRequest(`/api/products/${id}`, { auth: false }));
+  } catch (error) {
+    if (error.status === 404) {
+      throw new Error("Produit introuvable.");
+    }
 
-  if (!product) {
-    throw new Error("Produit introuvable.");
+    throw error;
   }
-
-  return delay(product);
 }
 
+// Pas de notion de « produit vedette » côté backend : on affiche les plus récents.
 export async function getFeaturedProducts() {
-  return delay(getAllProducts().filter((product) => product.featured && product.active));
+  const response = await getProducts({ pageSize: 8 });
+  return response.items;
 }
 
 export async function getProductSuggestions(query) {
   if (!query || query.trim().length < 2) {
-    return delay([]);
+    return [];
   }
 
-  const normalizedQuery = normalize(query);
-
-  return delay(
-    getAllProducts()
-      .filter((product) => product.active)
-      .filter((product) => normalize(product.name).includes(normalizedQuery))
-      .slice(0, 5),
-  );
+  const response = await getProducts({ search: query, pageSize: 5 });
+  return response.items;
 }
 
-export async function getCategories() {
-  const definitions = [
-    { slug: "femme", label: "Femme" },
-    { slug: "homme", label: "Homme" },
-    { slug: "sacs", label: "Sacs" },
-    { slug: "voyage", label: "Voyage" },
-    { slug: "accessoires", label: "Accessoires" },
-    { slug: "cadeaux", label: "Cadeaux" },
-  ];
-
-  return delay(definitions);
-}
-
+// TODO (espace vendeur) : encore une maquette, à brancher sur /api/seller/products.
 export async function createSellerProduct(payload) {
   const products = readStorage(CUSTOM_PRODUCTS_KEY, []);
 
