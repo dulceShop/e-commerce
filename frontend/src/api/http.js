@@ -81,3 +81,9 @@ export async function apiRequest(path, { method = "GET", body, auth = true } = {
 
   return data;
 }
+
+// Premier message de validation du backend s'il existe, sinon le message général.
+export function getErrorMessage(error, fallback = "Une erreur est survenue.") {
+  const fieldMessages = Object.values(error?.fieldErrors ?? {});
+  return fieldMessages[0] || error?.message || fallback;
+}

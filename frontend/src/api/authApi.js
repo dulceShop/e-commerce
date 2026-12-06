@@ -4,7 +4,7 @@ import { delay } from "./mockApi";
 // Rôles du backend (Spring) -> rôles utilisés par l'interface.
 const ROLE_MAP = { CUSTOMER: "client", SELLER: "vendeur", ADMIN: "admin" };
 
-function toFrontendUser(profile) {
+export function toFrontendUser(profile) {
   return {
     id: profile.id,
     firstName: profile.firstName,
@@ -94,6 +94,30 @@ export async function registerRequest(formData) {
   }
 
   return { ...user, status: "pending" };
+}
+
+export async function updateProfileRequest({ firstName, lastName, phone }) {
+  const profile = await apiRequest("/api/me", {
+    method: "PUT",
+    body: { firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() },
+  });
+
+  return toFrontendUser(profile);
+}
+
+export async function changePasswordRequest({ currentPassword, newPassword }) {
+  try {
+    await apiRequest("/api/me/password", {
+      method: "PUT",
+      body: { currentPassword, newPassword },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400 && !error.fieldErrors) {
+      throw new Error("Le mot de passe actuel est incorrect.");
+    }
+
+    throw error;
+  }
 }
 
 export async function requestPasswordReset(email) {
