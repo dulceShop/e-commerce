@@ -62,6 +62,10 @@ export function AuthProvider({ children }) {
     }
   }
 
+  function updateUser(changes) {
+    setUser((current) => (current ? { ...current, ...changes } : current));
+  }
+
   function logout() {
     clearToken();
     setUser(null);
@@ -75,6 +79,7 @@ export function AuthProvider({ children }) {
       isLoading,
       login,
       register,
+      updateUser,
       logout,
     }),
     [user, isLoading],

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Heart, LogOut, MapPin, Package, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cancelOrder, getMyOrders, payOrder } from "../api/orderApi";
+import AddressesSection from "../components/account/AddressesSection";
+import ProfileSection from "../components/account/ProfileSection";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { formatDate, formatPrice } from "../utils/format";
@@ -95,20 +97,7 @@ export default function AccountPage() {
         </aside>
 
         <section>
-          {activeTab === "profil" && (
-            <div>
-              <h2 className="editorial-title text-4xl">Informations personnelles</h2>
-              <div className="mt-8 grid gap-6 border-t border-black pt-6 sm:grid-cols-2">
-                <p><span className="eyebrow block mb-2">Prénom</span>{user.firstName}</p>
-                <p><span className="eyebrow block mb-2">Nom</span>{user.lastName}</p>
-                <p><span className="eyebrow block mb-2">Adresse e-mail</span>{user.email}</p>
-                <p><span className="eyebrow block mb-2">Téléphone</span>{user.phone || "Non renseigné"}</p>
-              </div>
-              <button type="button" className="luxury-button luxury-button--secondary mt-8">
-                Modifier mon profil
-              </button>
-            </div>
-          )}
+          {activeTab === "profil" && <ProfileSection />}
 
           {activeTab === "commandes" && (
             <div>
@@ -155,18 +144,7 @@ export default function AccountPage() {
             </div>
           )}
 
-          {activeTab === "adresses" && (
-            <div>
-              <h2 className="editorial-title text-4xl">Mes adresses</h2>
-              <div className="mt-8 border border-black p-6 text-sm leading-7">
-                <p className="font-semibold">{user.firstName} {user.lastName}</p>
-                <p>Ajoutez votre première adresse lors de votre prochaine commande.</p>
-              </div>
-              <button type="button" className="luxury-button luxury-button--secondary mt-6">
-                Ajouter une adresse
-              </button>
-            </div>
-          )}
+          {activeTab === "adresses" && <AddressesSection />}
 
           {activeTab === "favoris" && (
             <div>
