@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronLeft, LockKeyhole } from "lucide-react";
 import { Link } from "react-router-dom";
-import { createOrder } from "../api/orderApi";
+import { addAddress, formatAddress, getMyAddresses } from "../api/addressApi";
+import { createOrder, payOrder } from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
@@ -11,50 +12,123 @@ const steps = ["Adresse", "Livraison", "Paiement", "Confirmation"];
 export default function CheckoutPage() {
   const [step, setStep] = useState(0);
   const [order, setOrder] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [saveAddress, setSaveAddress] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
     address: "",
     city: "",
     postalCode: "",
-    delivery: "standard",
-    cardName: "",
-    cardNumber: ""
+    country: "Maroc",
+    paymentMethod: "CARD",
+    simulateFailure: false
   });
 
   const { user } = useAuth();
   const { items, subtotal, clearCart } = useCart();
 
+  useEffect(() => {
+    if (user) {
+      setForm((current) => ({
+        ...current,
+        firstName: current.firstName || user.firstName || "",
+        lastName: current.lastName || user.lastName || ""
+      }));
+    }
+
+    getMyAddresses().then(setSavedAddresses).catch(() => setSavedAddresses([]));
+  }, [user]);
+
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  function fillFromSavedAddress(addressId) {
+    const saved = savedAddresses.find((item) => String(item.id) === addressId);
+
+    if (saved) {
+      setForm((current) => ({
+        ...current,
+        address: saved.street,
+        city: saved.city,
+        postalCode: saved.postalCode,
+        country: saved.country
+      }));
+    }
   }
 
   function nextStep() {
     if (
       step === 0 &&
-      (!form.firstName || !form.lastName || !form.address || !form.city || !form.postalCode)
+      (!form.firstName || !form.lastName || !form.address || !form.city || !form.postalCode || !form.country)
     ) {
+      setMessage("Veuillez remplir tous les champs de l'adresse.");
       return;
     }
 
-    if (step === 2 && (!form.cardName || !form.cardNumber)) {
-      return;
-    }
-
+    setMessage("");
     setStep((current) => current + 1);
   }
 
   async function confirmOrder() {
-    const createdOrder = await createOrder({
-      user,
-      cartItems: items,
-      total: subtotal
-    });
+    setIsSubmitting(true);
+    setMessage("");
 
-    setOrder(createdOrder);
-    clearCart();
-    setStep(3);
+    try {
+      let currentOrder = order;
+
+      // La commande n'est créée qu'une fois : en cas de paiement refusé, on réessaie sur la même.
+      if (!currentOrder) {
+        setSummary({ items, total: subtotal });
+
+        const shippingAddress =
+          `${form.firstName} ${form.lastName}, ` +
+          formatAddress({
+            street: form.address,
+            postalCode: form.postalCode,
+            city: form.city,
+            country: form.country
+          });
+
+        currentOrder = await createOrder(shippingAddress);
+        setOrder(currentOrder);
+        await clearCart();
+
+        if (saveAddress) {
+          addAddress({
+            street: form.address,
+            city: form.city,
+            postalCode: form.postalCode,
+            country: form.country
+          }).catch(() => {});
+        }
+      }
+
+      const payment = await payOrder(currentOrder.id, {
+        method: form.paymentMethod,
+        simulateFailure: form.simulateFailure
+      });
+
+      if (payment.isSuccessful) {
+        setStep(3);
+      } else {
+        setMessage(
+          `Paiement refusé. Votre commande n°${currentOrder.id} est enregistrée : vous pouvez réessayer.`
+        );
+      }
+    } catch (requestError) {
+      setMessage(requestError.message || "Une erreur est survenue. Veuillez réessayer.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
+
+  const displayedItems = summary?.items ?? items;
+  const displayedTotal = summary?.total ?? subtotal;
 
   if (items.length === 0 && !order) {
     return (
@@ -99,7 +173,7 @@ export default function CheckoutPage() {
           </div>
           <h2 className="editorial-title mt-7 text-5xl">Merci</h2>
           <p className="mt-4 text-sm leading-7 text-[#6B6B6B]">
-            Votre commande <strong>{order.id}</strong> a été confirmée.
+            Votre commande n°<strong>{order.id}</strong> est payée et confirmée.
           </p>
           <Link to="/compte" className="luxury-button mt-8">
             Voir mes commandes
@@ -111,6 +185,21 @@ export default function CheckoutPage() {
             {step === 0 && (
               <div className="max-w-xl space-y-6">
                 <h2 className="editorial-title text-4xl">Adresse de livraison</h2>
+                {savedAddresses.length > 0 && (
+                  <select
+                    className="luxury-input"
+                    defaultValue=""
+                    onChange={(e) => fillFromSavedAddress(e.target.value)}
+                    aria-label="Utiliser une adresse enregistrée"
+                  >
+                    <option value="">Utiliser une adresse enregistrée…</option>
+                    {savedAddresses.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {formatAddress(item)}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <div className="grid gap-6 sm:grid-cols-2">
                   <input className="luxury-input" placeholder="Prénom" value={form.firstName} onChange={(e) => updateField("firstName", e.target.value)} />
                   <input className="luxury-input" placeholder="Nom" value={form.lastName} onChange={(e) => updateField("lastName", e.target.value)} />
@@ -120,6 +209,11 @@ export default function CheckoutPage() {
                   <input className="luxury-input" placeholder="Code postal" value={form.postalCode} onChange={(e) => updateField("postalCode", e.target.value)} />
                   <input className="luxury-input" placeholder="Ville" value={form.city} onChange={(e) => updateField("city", e.target.value)} />
                 </div>
+                <input className="luxury-input" placeholder="Pays" value={form.country} onChange={(e) => updateField("country", e.target.value)} />
+                <label className="flex items-center gap-3 text-sm">
+                  <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                  Enregistrer cette adresse dans mon compte
+                </label>
               </div>
             )}
 
@@ -127,12 +221,8 @@ export default function CheckoutPage() {
               <div className="max-w-xl">
                 <h2 className="editorial-title text-4xl">Mode de livraison</h2>
                 <label className="mt-8 flex border border-black p-5">
-                  <input type="radio" checked={form.delivery === "standard"} onChange={() => updateField("delivery", "standard")} />
+                  <input type="radio" checked readOnly />
                   <span className="ml-3 text-sm">Livraison standard — Offerte</span>
-                </label>
-                <label className="mt-3 flex border border-black p-5">
-                  <input type="radio" checked={form.delivery === "express"} onChange={() => updateField("delivery", "express")} />
-                  <span className="ml-3 text-sm">Livraison express — 25 €</span>
                 </label>
               </div>
             )}
@@ -146,13 +236,29 @@ export default function CheckoutPage() {
                 <p className="text-sm text-[#6B6B6B]">
                   Démonstration uniquement : aucun paiement réel n&apos;est effectué.
                 </p>
-                <input className="luxury-input" placeholder="Nom figurant sur la carte" value={form.cardName} onChange={(e) => updateField("cardName", e.target.value)} />
-                <input className="luxury-input" placeholder="Numéro de carte" value={form.cardNumber} onChange={(e) => updateField("cardNumber", e.target.value)} />
+                <label className="flex border border-black p-5">
+                  <input type="radio" checked={form.paymentMethod === "CARD"} onChange={() => updateField("paymentMethod", "CARD")} />
+                  <span className="ml-3 text-sm">Carte bancaire (simulation)</span>
+                </label>
+                <label className="flex border border-black p-5">
+                  <input type="radio" checked={form.paymentMethod === "PAYPAL"} onChange={() => updateField("paymentMethod", "PAYPAL")} />
+                  <span className="ml-3 text-sm">PayPal (simulation)</span>
+                </label>
+                <label className="flex items-center gap-3 text-sm text-[#6B6B6B]">
+                  <input type="checkbox" checked={form.simulateFailure} onChange={(e) => updateField("simulateFailure", e.target.checked)} />
+                  Simuler un paiement refusé (démonstration)
+                </label>
               </div>
             )}
 
+            {message && (
+              <p role="alert" className="mt-6 max-w-xl text-sm text-[#B3261E]">
+                {message}
+              </p>
+            )}
+
             <div className="mt-10 flex gap-3">
-              {step > 0 && (
+              {step > 0 && !order && (
                 <button type="button" onClick={() => setStep((current) => current - 1)} className="luxury-button luxury-button--secondary">
                   <ChevronLeft size={17} className="mr-1" />
                   Retour
@@ -164,8 +270,13 @@ export default function CheckoutPage() {
                   Continuer
                 </button>
               ) : (
-                <button type="button" onClick={confirmOrder} className="luxury-button">
-                  Confirmer la commande
+                <button
+                  type="button"
+                  onClick={confirmOrder}
+                  disabled={isSubmitting}
+                  className="luxury-button disabled:cursor-wait disabled:opacity-50"
+                >
+                  {isSubmitting ? "Traitement…" : order ? "Réessayer le paiement" : "Confirmer la commande"}
                 </button>
               )}
             </div>
@@ -174,7 +285,7 @@ export default function CheckoutPage() {
           <aside className="h-fit border border-black p-6">
             <p className="eyebrow">Récapitulatif</p>
             <div className="mt-5 space-y-4">
-              {items.map((item) => (
+              {displayedItems.map((item) => (
                 <div key={item.key} className="flex justify-between gap-4 text-sm">
                   <span>{item.product.name} × {item.quantity}</span>
                   <span>{formatPrice(item.product.price * item.quantity)}</span>
@@ -183,7 +294,7 @@ export default function CheckoutPage() {
             </div>
             <div className="mt-6 flex justify-between border-t border-black pt-5 font-semibold">
               <span>Total</span>
-              <span>{formatPrice(subtotal)}</span>
+              <span>{formatPrice(displayedTotal)}</span>
             </div>
           </aside>
         </div>

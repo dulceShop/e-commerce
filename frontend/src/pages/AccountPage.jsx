@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Heart, LogOut, MapPin, Package, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { getOrdersForUser } from "../api/orderApi";
+import { cancelOrder, getMyOrders, payOrder } from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { formatDate, formatPrice } from "../utils/format";
 
 const tabs = [
@@ -16,13 +17,43 @@ export default function AccountPage() {
   const [activeTab, setActiveTab] = useState("profil");
   const [orders, setOrders] = useState([]);
   const { user, logout } = useAuth();
+  const { success, error } = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (user) {
-      getOrdersForUser(user.id).then(setOrders);
+      getMyOrders().then(setOrders).catch(() => setOrders([]));
     }
   }, [user]);
+
+  async function refreshOrders() {
+    setOrders(await getMyOrders());
+  }
+
+  async function handleCancel(orderId) {
+    try {
+      await cancelOrder(orderId);
+      await refreshOrders();
+      success(`La commande n°${orderId} a été annulée.`);
+    } catch (requestError) {
+      error(requestError.message || "Impossible d'annuler la commande.");
+    }
+  }
+
+  async function handlePay(orderId) {
+    try {
+      const payment = await payOrder(orderId, { method: "CARD" });
+      await refreshOrders();
+
+      if (payment.isSuccessful) {
+        success(`La commande n°${orderId} est payée.`);
+      } else {
+        error("Paiement refusé.");
+      }
+    } catch (requestError) {
+      error(requestError.message || "Impossible de payer la commande.");
+    }
+  }
 
   function handleLogout() {
     logout();
@@ -86,14 +117,36 @@ export default function AccountPage() {
                 {orders.length > 0 ? orders.map((order) => (
                   <article key={order.id} className="grid gap-4 border-b border-black py-6 sm:grid-cols-[1.2fr_1fr_1fr_auto] sm:items-center">
                     <div>
-                      <p className="text-sm font-semibold">{order.id}</p>
+                      <p className="text-sm font-semibold">Commande n°{order.id}</p>
                       <p className="mt-1 text-xs text-[#6B6B6B]">{formatDate(order.date)}</p>
                     </div>
                     <p className="text-sm">{order.items.length} article(s)</p>
                     <span className="w-fit border border-black px-3 py-2 text-[0.625rem] font-semibold tracking-[0.1em] uppercase">
                       {order.status}
                     </span>
-                    <p className="text-sm font-semibold">{formatPrice(order.total)}</p>
+                    <div className="flex flex-col gap-2 sm:items-end">
+                      <p className="text-sm font-semibold">{formatPrice(order.total)}</p>
+                      <div className="flex gap-3">
+                        {order.canPay && (
+                          <button
+                            type="button"
+                            onClick={() => handlePay(order.id)}
+                            className="text-[0.625rem] font-semibold tracking-[0.12em] uppercase underline"
+                          >
+                            Payer
+                          </button>
+                        )}
+                        {order.canCancel && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(order.id)}
+                            className="text-[0.625rem] font-semibold tracking-[0.12em] uppercase text-[#6B6B6B] underline hover:text-[#B3261E]"
+                          >
+                            Annuler
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </article>
                 )) : (
                   <p className="border-b border-black py-8 text-sm text-[#6B6B6B]">Aucune commande pour le moment.</p>
