@@ -38,7 +38,7 @@ function App() {
         <Route
           path="/commande"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={["client"]}>
               <CheckoutPage />
             </ProtectedRoute>
           }
