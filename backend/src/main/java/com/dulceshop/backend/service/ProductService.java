@@ -111,6 +111,16 @@ public class ProductService {
         return toResponse(product, shopNames);
     }
 
+    // Convertir des produits en DTO, avec le nom de leur boutique (utilisé par les favoris)
+    @Transactional(readOnly = true)
+    public List<ProductResponse> toResponses(Collection<Product> products) {
+        Map<Long, String> shopNames = shopNames(products);
+
+        return products.stream()
+                .map(product -> toResponse(product, shopNames))
+                .toList();
+    }
+
     // Récupérer les noms des boutiques des vendeurs
     private Map<Long, String> shopNames(
             Collection<Product> products) {
