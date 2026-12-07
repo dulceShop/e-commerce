@@ -90,6 +90,7 @@ public class SecurityConfig {
                         ).hasRole("CUSTOMER")
                         .requestMatchers("/api/reviews/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/cart/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/wishlist/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/orders/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/me/addresses/**").hasRole("CUSTOMER")
                         .requestMatchers(
