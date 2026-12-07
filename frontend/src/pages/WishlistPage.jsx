@@ -6,17 +6,25 @@ import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
 import { useWishlist } from "../context/WishlistContext";
 
 export default function WishlistPage() {
-  const [products, setProducts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const { productIds } = useWishlist();
+  const [localProducts, setLocalProducts] = useState([]);
+  const [isLocalLoading, setIsLocalLoading] = useState(true);
+  const { productIds, isServerMode, serverProducts, isReady } = useWishlist();
 
+  // Visiteur : les favoris sont des identifiants gardés dans le navigateur, on retrouve les produits.
   useEffect(() => {
+    if (isServerMode) return;
+
     getProducts({ pageSize: 50 })
       .then((response) => {
-        setProducts(response.items.filter((product) => productIds.includes(product.id)));
+        setLocalProducts(response.items.filter((product) => productIds.includes(product.id)));
       })
-      .finally(() => setIsLoading(false));
-  }, [productIds]);
+      .catch(() => setLocalProducts([]))
+      .finally(() => setIsLocalLoading(false));
+  }, [productIds, isServerMode]);
+
+  // Client connecté : le serveur renvoie directement les produits favoris.
+  const products = isServerMode ? serverProducts : localProducts;
+  const isLoading = isServerMode ? !isReady : isLocalLoading;
 
   return (
     <div className="mx-auto max-w-[1600px] px-5 py-10 sm:px-10 lg:py-16">
