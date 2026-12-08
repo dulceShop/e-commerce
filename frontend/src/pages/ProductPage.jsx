@@ -6,6 +6,7 @@ import Accordion from "../components/ui/Accordion";
 import ProductCard from "../components/ui/ProductCard";
 import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
 import QuantityStepper from "../components/ui/QuantityStepper";
+import ReviewsSection from "../components/ui/ReviewsSection";
 import { useCart } from "../context/CartContext";
 import { useToast } from "../context/ToastContext";
 import { useWishlist } from "../context/WishlistContext";
@@ -276,6 +277,8 @@ export default function ProductPage() {
           </div>
         </section>
       </div>
+
+      <ReviewsSection productId={product.id} />
 
       {recommendations.length > 0 && (
         <section className="mt-24 border-t border-black pt-12">

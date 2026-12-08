@@ -1,0 +1,46 @@
+import { ApiError, apiRequest } from "./http";
+
+export function toFrontendReview(review) {
+  return {
+    id: String(review.id),
+    author: review.authorName,
+    rating: review.rating,
+    comment: review.comment,
+    date: review.createdAt,
+  };
+}
+
+// Avis approuvés d'un produit (visibles par tous).
+export async function getProductReviews(productId, { page = 0, size = 12 } = {}) {
+  const response = await apiRequest(`/api/products/${productId}/reviews?page=${page}&size=${size}`, {
+    auth: false,
+  });
+
+  return {
+    items: response.content.map(toFrontendReview),
+    total: response.totalElements,
+  };
+}
+
+// Un client laisse un avis ; il reste invisible tant qu'un administrateur ne l'a pas approuvé.
+export async function createReview(productId, { rating, comment }) {
+  try {
+    return toFrontendReview(
+      await apiRequest(`/api/products/${productId}/reviews`, {
+        method: "POST",
+        body: { rating, comment: comment.trim() },
+      }),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      throw new Error("Vous avez déjà donné votre avis sur ce produit.");
+    }
+
+    throw error;
+  }
+}
+
+export function averageRating(reviews) {
+  if (reviews.length === 0) return 0;
+  return reviews.reduce((total, review) => total + review.rating, 0) / reviews.length;
+}
