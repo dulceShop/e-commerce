@@ -23,4 +23,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     @EntityGraph(attributePaths = {"product", "author"})
     Page<Review> findAllBy(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"product", "author"})
+    Page<Review> findByProductSellerEmail(String email, Pageable pageable);
 }

@@ -47,10 +47,30 @@ test("client : peut envoyer un avis", async () => {
     "dulceshop_auth_user",
     JSON.stringify({ id: 1, firstName: "Sara", lastName: "A", email: "s@x.co", role: "client" }),
   );
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValueOnce(jsonResponse(200, page([])))
-    .mockResolvedValueOnce(jsonResponse(201, review));
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url);
+
+    // Requêtes de resynchronisation de la session (AuthProvider).
+    if (path.endsWith("/api/me")) {
+      return jsonResponse(200, {
+        id: 1,
+        firstName: "Sara",
+        lastName: "A",
+        email: "s@x.co",
+        role: "CUSTOMER",
+      });
+    }
+
+    if (path.endsWith("/api/seller-profiles/me")) {
+      return jsonResponse(404, {});
+    }
+
+    if (options.method === "POST") {
+      return jsonResponse(201, review);
+    }
+
+    return jsonResponse(200, page([]));
+  });
   vi.stubGlobal("fetch", fetchMock);
 
   renderSection();
@@ -60,7 +80,13 @@ test("client : peut envoyer un avis", async () => {
   fireEvent.change(screen.getByLabelText("Votre commentaire"), { target: { value: "Très jolie robe" } });
   fireEvent.click(screen.getByText("Publier mon avis"));
 
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  expect(fetchMock.mock.calls[1][1].method).toBe("POST");
-  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ rating: 4, comment: "Très jolie robe" });
+  const postCall = await waitFor(() => {
+    const call = fetchMock.mock.calls.find(
+      ([, options]) => options?.method === "POST",
+    );
+    expect(call).toBeTruthy();
+    return call;
+  });
+
+  expect(JSON.parse(postCall[1].body)).toEqual({ rating: 4, comment: "Très jolie robe" });
 });

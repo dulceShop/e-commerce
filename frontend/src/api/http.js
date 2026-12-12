@@ -38,8 +38,19 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = "GET", body, auth = true } = {}) {
-  const headers = { Accept: "application/json" };
+// URL publique d'une image : les chemins /uploads/... viennent du backend.
+export function mediaUrl(url) {
+  if (!url) return "";
+
+  if (/^(https?:)?\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+
+  return `${API_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+export async function apiRequest(path, { method = "GET", body, auth = true, headers: extraHeaders } = {}) {
+  const headers = { Accept: "application/json", ...(extraHeaders ?? {}) };
   const token = auth ? getToken() : null;
 
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -67,6 +78,47 @@ export async function apiRequest(path, { method = "GET", body, auth = true } = {
 
   if (!response.ok) {
     // Jeton expiré ou invalide : on déconnecte l'utilisateur.
+    if (response.status === 401 && token) {
+      clearToken();
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    }
+
+    throw new ApiError(
+      data?.message || "Une erreur est survenue.",
+      response.status,
+      data?.fieldErrors ?? null,
+    );
+  }
+
+  return data;
+}
+
+// Envoi d'un fichier (multipart/form-data). Le navigateur définit lui-même
+// le Content-Type et la limite du formulaire.
+export async function apiUpload(path, formData) {
+  const headers = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new ApiError("Impossible de joindre le serveur. Réessayez dans un instant.", 0);
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
     if (response.status === 401 && token) {
       clearToken();
       window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));

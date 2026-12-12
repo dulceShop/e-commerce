@@ -48,6 +48,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
         @EntityGraph(attributePaths = {"category", "seller"})
     Optional<Product> findByIdAndSellerId(Long id, Long sellerId);
 
+    @EntityGraph(attributePaths = {"category", "seller"})
+    List<Product> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
+
     // Verrouille les lignes le temps de la transaction (achat simultané du dernier article).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id in :ids order by p.id")
