@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Check,
   Eye,
@@ -12,6 +13,7 @@ import { getAdminDashboard } from "../api/dashboardApi";
 import { getErrorMessage } from "../api/http";
 import { getSellerOrders } from "../api/orderApi";
 import { getProducts } from "../api/productApi";
+import { getAdminReviews, setReviewApproval } from "../api/reviewApi";
 import {
   approveSellerRequest,
   getSellerRequests,
@@ -81,6 +83,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [vendors, setVendors] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous");
   const [heroActive, setHeroActive] = useState(true);
@@ -102,6 +105,10 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
     );
 
     getSellerOrders().then(setOrders);
+
+    getAdminReviews()
+      .then((result) => setReviews(result.items))
+      .catch(() => setReviews([]));
   }, []);
 
   async function updateVendorStatus(id, status) {
@@ -119,6 +126,18 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
           ? "Le vendeur a été approuvé."
           : "La demande vendeur a été refusée.",
       );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
+
+  async function updateReviewApproval(id, approved) {
+    try {
+      const updated = await setReviewApproval(id, approved);
+      setReviews((current) =>
+        current.map((review) => (review.id === updated.id ? updated : review)),
+      );
+      success(approved ? "L'avis est publié." : "L'avis est masqué.");
     } catch (requestError) {
       error(getErrorMessage(requestError, "Action impossible."));
     }
@@ -146,6 +165,8 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       </DashboardLayout>
     );
   }
+
+  const pendingReviews = reviews.filter((review) => !review.approved);
 
   const filteredUsers = users.filter((user) => {
     const matchesSearch = `${user.name} ${user.email}`
@@ -211,22 +232,28 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
 
             <section className="border border-black bg-white p-7">
               <p className="eyebrow">Modération</p>
-              <h2 className="mt-2 font-serif text-4xl">Avis signalés</h2>
+              <h2 className="mt-2 font-serif text-4xl">Avis à modérer</h2>
 
               <div className="mt-7 space-y-4">
-                {dashboard.flaggedReviews.map((review) => (
+                {pendingReviews.length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucun avis en attente.
+                  </p>
+                )}
+
+                {pendingReviews.slice(0, 3).map((review) => (
                   <div
                     key={review.id}
                     className="border-b border-neutral-200 pb-4"
                   >
                     <div className="flex justify-between gap-4">
                       <p className="text-sm font-semibold">
-                        {review.product}
+                        {review.author} · {review.rating}/5
                       </p>
                       <ShieldAlert size={18} className="text-[#B3261E]" />
                     </div>
                     <p className="mt-2 text-xs text-[#6B6B6B]">
-                      {review.reason}
+                      {review.comment}
                     </p>
                   </div>
                 ))}
@@ -551,34 +578,60 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
 
       {section === "avis" && (
         <div className="space-y-4">
-          {dashboard.flaggedReviews.map((review) => (
+          {reviews.length === 0 && (
+            <p className="text-sm text-[#6B6B6B]">Aucun avis pour le moment.</p>
+          )}
+
+          {reviews.map((review) => (
             <article
               key={review.id}
               className="border border-black bg-white p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="font-semibold">{review.product}</p>
-                  <p className="mt-1 text-xs text-[#6B6B6B]">
-                    {review.author}
+                  <p className="font-semibold">
+                    {review.author} · {review.rating}/5
                   </p>
+                  <Link
+                    to={`/produit/${review.productId}`}
+                    className="mt-1 block text-xs text-[#6B6B6B] underline"
+                  >
+                    Voir le produit n°{review.productId}
+                  </Link>
                 </div>
 
-                <span className="border border-[#B3261E] px-3 py-2 text-xs text-[#B3261E]">
-                  {review.reason}
+                <span
+                  className={`border px-3 py-2 text-xs ${
+                    review.approved
+                      ? "border-black"
+                      : "border-[#B3261E] text-[#B3261E]"
+                  }`}
+                >
+                  {review.status}
                 </span>
               </div>
 
+              <p className="mt-4 text-sm">{review.comment}</p>
+
               <div className="mt-6 flex gap-3">
-                <button type="button" className="luxury-button">
-                  Conserver
-                </button>
-                <button
-                  type="button"
-                  className="luxury-button luxury-button--secondary"
-                >
-                  Supprimer
-                </button>
+                {!review.approved && (
+                  <button
+                    type="button"
+                    onClick={() => updateReviewApproval(review.id, true)}
+                    className="luxury-button"
+                  >
+                    Publier
+                  </button>
+                )}
+                {review.approved && (
+                  <button
+                    type="button"
+                    onClick={() => updateReviewApproval(review.id, false)}
+                    className="luxury-button luxury-button--secondary"
+                  >
+                    Masquer
+                  </button>
+                )}
               </div>
             </article>
           ))}
