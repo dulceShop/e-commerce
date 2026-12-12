@@ -7,7 +7,10 @@ import jakarta.validation.constraints.Size;
 public record ProductImageRequest(
 
         @NotBlank @Size(max = 500)
-        @Pattern(regexp = "^https?://.+", message = "must be an http or https URL")
+        @Pattern(
+                regexp = "^(https?://.+|/uploads/.+)$",
+                message = "must be an http(s) URL or an uploaded image path"
+        )
         String url,
 
         Boolean main

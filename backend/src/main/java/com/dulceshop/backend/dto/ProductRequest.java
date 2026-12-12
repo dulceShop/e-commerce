@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record ProductRequest(
 
@@ -28,6 +29,15 @@ public record ProductRequest(
 
         Long categoryId,
 
-        Boolean active
+        Boolean active,
+
+        @Size(max = 200)
+        String material,
+
+        @Size(max = 20)
+        List<String> colors,
+
+        @Size(max = 20)
+        List<String> sizes
 ) {
 }

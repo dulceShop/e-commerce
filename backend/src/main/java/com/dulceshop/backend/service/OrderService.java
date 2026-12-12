@@ -6,6 +6,7 @@ import com.dulceshop.backend.dto.OrderSummaryResponse;
 import com.dulceshop.backend.dto.PageResponse;
 import com.dulceshop.backend.entity.Cart;
 import com.dulceshop.backend.entity.CartItem;
+import com.dulceshop.backend.entity.Coupon;
 import com.dulceshop.backend.entity.CustomerOrder;
 import com.dulceshop.backend.entity.OrderItem;
 import com.dulceshop.backend.entity.Product;
@@ -40,6 +41,7 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final StockAlertService stockAlertService;
+    private final CouponService couponService;
 
     /**
      * Transforme le panier du client en commande, dans une seule transaction :
@@ -78,6 +80,10 @@ public class OrderService {
             }
         }
 
+        // Code promotionnel (facultatif) : vérifié avant toute modification.
+        String couponCode = request.couponCode() == null ? "" : request.couponCode().trim();
+        Coupon coupon = couponCode.isEmpty() ? null : couponService.findUsable(couponCode);
+
         // 2) Créer la commande et décompter le stock.
         CustomerOrder order = new CustomerOrder();
         order.setUser(customer);
@@ -98,7 +104,14 @@ public class OrderService {
             total = total.add(product.getPrice()
                     .multiply(BigDecimal.valueOf(item.getQuantity())));
         }
-        order.setTotalAmount(total);
+
+        BigDecimal discount = BigDecimal.ZERO;
+        if (coupon != null) {
+            discount = couponService.discountFor(coupon, total);
+            order.setCouponCode(coupon.getCode());
+        }
+        order.setDiscountAmount(discount);
+        order.setTotalAmount(total.subtract(discount));
 
         CustomerOrder saved = orderRepository.save(order);
 

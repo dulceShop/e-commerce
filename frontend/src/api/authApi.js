@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, clearToken, setToken } from "./http";
 import { delay } from "./mockApi";
+import { getMySellerRequest } from "./sellerProfileApi";
 
 // Rôles du backend (Spring) -> rôles utilisés par l'interface.
 const ROLE_MAP = { CUSTOMER: "client", SELLER: "vendeur", ADMIN: "admin" };
@@ -21,6 +22,29 @@ function firstFieldError(error) {
   return messages.length > 0 ? messages[0] : null;
 }
 
+// Un compte client peut avoir une demande de boutique en attente de validation.
+async function withSellerRequest(user) {
+  if (user.role !== "client") {
+    return user;
+  }
+
+  try {
+    const request = await getMySellerRequest();
+
+    if (!request) {
+      return user;
+    }
+
+    return {
+      ...user,
+      sellerStatus: request.approved ? "approved" : "pending",
+      shopName: request.shopName,
+    };
+  } catch {
+    return user;
+  }
+}
+
 export async function loginRequest({ email, password }) {
   try {
     const auth = await apiRequest("/api/auth/login", {
@@ -30,7 +54,7 @@ export async function loginRequest({ email, password }) {
     });
 
     setToken(auth.token);
-    return toFrontendUser(await apiRequest("/api/me"));
+    return await withSellerRequest(toFrontendUser(await apiRequest("/api/me")));
   } catch (error) {
     clearToken();
 
@@ -40,6 +64,11 @@ export async function loginRequest({ email, password }) {
 
     throw error;
   }
+}
+
+// Recharge le rôle et la demande de boutique depuis le backend (session existante).
+export async function refreshCurrentUser() {
+  return withSellerRequest(toFrontendUser(await apiRequest("/api/me")));
 }
 
 export async function registerRequest(formData) {
@@ -93,7 +122,12 @@ export async function registerRequest(formData) {
     );
   }
 
-  return { ...user, status: "pending" };
+  return {
+    ...user,
+    status: "pending",
+    sellerStatus: "pending",
+    shopName: formData.shopName.trim(),
+  };
 }
 
 export async function updateProfileRequest({ firstName, lastName, phone }) {

@@ -13,7 +13,9 @@ public record OrderResponse(
         BigDecimal totalAmount,
         String shippingAddress,
         LocalDateTime createdAt,
-        List<OrderItemResponse> items
+        List<OrderItemResponse> items,
+        BigDecimal discountAmount,
+        String couponCode
 ) {
 
     public static OrderResponse from(CustomerOrder order) {
@@ -23,7 +25,9 @@ public record OrderResponse(
                 order.getTotalAmount(),
                 order.getShippingAddress(),
                 order.getCreatedAt(),
-                order.getItems().stream().map(OrderItemResponse::from).toList()
+                order.getItems().stream().map(OrderItemResponse::from).toList(),
+                order.getDiscountAmount(),
+                order.getCouponCode()
         );
     }
 }

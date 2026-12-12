@@ -48,4 +48,10 @@ public class SellerProfileController {
     public SellerProfileResponse approve(@PathVariable Long id) {
         return sellerProfileService.approve(id);
     }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reject(@PathVariable Long id) {
+        sellerProfileService.reject(id);
+    }
 }

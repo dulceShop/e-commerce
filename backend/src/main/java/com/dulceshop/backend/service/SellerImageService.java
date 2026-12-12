@@ -19,6 +19,15 @@ public class SellerImageService {
     private final SellerProductService sellerProductService;
     private final ProductImageRepository productImageRepository;
 
+    @Transactional(readOnly = true)
+    public List<ProductImageResponse> find(String email, boolean admin, Long productId) {
+        Product product = sellerProductService.findOwned(email, admin, productId);
+
+        return product.getImages().stream()
+                .map(ProductImageResponse::from)
+                .toList();
+    }
+
     @Transactional
     public ProductImageResponse add(String email, boolean admin, Long productId,
                                     ProductImageRequest request) {

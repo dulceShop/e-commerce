@@ -20,11 +20,28 @@ afterEach(() => {
 });
 
 test("modifier le profil envoie la mise à jour et affiche le nouveau prénom", async () => {
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: () =>
-      Promise.resolve({ id: 1, firstName: "Salma", lastName: "Alaoui", email: "s@x.co", phone: "0600", role: "CUSTOMER" }),
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url);
+
+    if (path.endsWith("/api/seller-profiles/me")) {
+      return { ok: false, status: 404, json: () => Promise.resolve({}) };
+    }
+
+    if (options.method === "PUT") {
+      return {
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ id: 1, firstName: "Salma", lastName: "Alaoui", email: "s@x.co", phone: "0600", role: "CUSTOMER" }),
+      };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({ id: 1, firstName: "Sara", lastName: "Alaoui", email: "s@x.co", phone: "", role: "CUSTOMER" }),
+    };
   });
   vi.stubGlobal("fetch", fetchMock);
 
@@ -41,8 +58,12 @@ test("modifier le profil envoie la mise à jour et affiche le nouveau prénom", 
   fireEvent.click(screen.getByText("Enregistrer"));
 
   await waitFor(() => expect(screen.getByText("Salma")).toBeTruthy());
-  expect(fetchMock.mock.calls[0][1].method).toBe("PUT");
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body).firstName).toBe("Salma");
+
+  const putCall = fetchMock.mock.calls.find(
+    ([, options]) => options?.method === "PUT",
+  );
+  expect(putCall).toBeTruthy();
+  expect(JSON.parse(putCall[1].body).firstName).toBe("Salma");
 });
 
 test("la confirmation du mot de passe doit correspondre (aucun appel réseau)", () => {
@@ -62,5 +83,7 @@ test("la confirmation du mot de passe doit correspondre (aucun appel réseau)", 
   fireEvent.change(screen.getByLabelText("Confirmer le nouveau mot de passe"), { target: { value: "Autre123!" } });
   fireEvent.click(screen.getByText("Modifier le mot de passe"));
 
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(
+    fetchMock.mock.calls.some(([, options]) => options?.method === "PUT"),
+  ).toBe(false);
 });

@@ -9,12 +9,20 @@ import {
   VolumeX
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getCategories, getFeaturedProducts } from "../api/productApi";
+import { getCategories, getFeaturedProducts, getProducts } from "../api/productApi";
 import { MEDIA } from "../config/brand";
 import ProductCard from "../components/ui/ProductCard";
 import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
 import SectionReveal from "../components/ui/SectionReveal";
 import { useToast } from "../context/ToastContext";
+
+// Images locales de secours si une catégorie n'a aucun produit illustré.
+const CATEGORY_FALLBACK_IMAGES = [
+  "/media/lookbook/look-01.jpeg",
+  "/media/lookbook/look-02.jpeg",
+  "/media/lookbook/look-03.jpeg",
+  "/media/lookbook/look-05.jpeg",
+];
 
 function PortraitVideoCard({ title, text, poster, video, to }) {
   const videoRef = useRef(null);
@@ -44,16 +52,15 @@ function PortraitVideoCard({ title, text, poster, video, to }) {
   return (
     <Link to={to} className="group relative block aspect-[3/4] overflow-hidden bg-[#F5F0E8]">
       <video
-        className="hero-video"
+        className="h-full w-full object-cover"
         autoPlay
         muted
         loop
         playsInline
         preload="auto"
-        poster="/media/hero-poster.jpg"
-
+        poster={poster}
       >
-        <source src="/media/hero.mp4" type="video/mp4" /> 
+        <source src={video} type="video/mp4" />
       </video>
 
       <div className="absolute inset-0 bg-black/20" />
@@ -72,6 +79,7 @@ function PortraitVideoCard({ title, text, poster, video, to }) {
 export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoryImages, setCategoryImages] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
@@ -90,7 +98,45 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    getCategories().then(setCategories).catch(() => setCategories([]));
+    let cancelled = false;
+
+    getCategories()
+      .then((list) => {
+        if (cancelled) return null;
+
+        setCategories(list);
+
+        // Une image représentative par univers, sinon une image locale.
+        return Promise.all(
+          list.slice(0, 4).map(async (category, index) => {
+            const fallback =
+              CATEGORY_FALLBACK_IMAGES[index % CATEGORY_FALLBACK_IMAGES.length];
+
+            try {
+              const response = await getProducts({
+                category: category.slug,
+                pageSize: 1,
+              });
+
+              return response.items[0]?.image || fallback;
+            } catch {
+              return fallback;
+            }
+          }),
+        );
+      })
+      .then((images) => {
+        if (!cancelled && images) {
+          setCategoryImages(images);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -297,11 +343,11 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {categories.slice(0, 4).map(({ label, slug }) => {
+          {categories.slice(0, 4).map(({ label, slug }, index) => {
             const image =
+              categoryImages[index] ||
               featuredProducts.find((product) => product.categories[0] === slug)?.image ||
-              featuredProducts[0]?.image ||
-              "";
+              CATEGORY_FALLBACK_IMAGES[index % CATEGORY_FALLBACK_IMAGES.length];
 
             return (
               <Link
@@ -337,9 +383,6 @@ export default function HomePage() {
           preload="none"
           poster={MEDIA.campaignPoster}
           className="absolute inset-0 h-full w-full object-cover"
-          onError={(event) => {
-            event.currentTarget.style.display = "none";
-          }}
         >
           <source src={MEDIA.campaignVideo} type="video/mp4" />
         </video>
