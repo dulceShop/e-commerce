@@ -6,6 +6,7 @@ import com.dulceshop.backend.service.SellerProfileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SellerOwnProfileController {
 
     private final SellerProfileService sellerProfileService;
+
+    @GetMapping
+    public SellerProfileResponse get(Authentication authentication) {
+        return sellerProfileService.getMine(authentication.getName());
+    }
 
     @PutMapping
     public SellerProfileResponse update(Authentication authentication,

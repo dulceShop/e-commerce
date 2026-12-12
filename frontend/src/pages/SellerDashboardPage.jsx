@@ -9,12 +9,21 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { getSellerDashboard } from "../api/dashboardApi";
-import { createSellerProduct, getProducts } from "../api/productApi";
-import { getSellerOrders } from "../api/orderApi";
+import { getMySellerDashboard } from "../api/dashboardApi";
+import {
+  createSellerProduct,
+  deactivateSellerProduct,
+  getCategories,
+  getSellerProducts,
+  updateSellerProduct,
+  updateSellerProductStock,
+} from "../api/productApi";
+import { getMySellerOrders, updateSellerOrderStatus } from "../api/orderApi";
+import { getMySellerReviews } from "../api/reviewApi";
+import { getMySellerProfile, updateMySellerProfile } from "../api/sellerApi";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { useToast } from "../context/ToastContext";
-import { formatPrice } from "../utils/format";
+import { formatDate, formatPrice } from "../utils/format";
 
 const sectionTitles = {
   dashboard: "Tableau de bord",
@@ -33,6 +42,25 @@ const ALLOWED_IMAGE_TYPES = new Set([
 ]);
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+// Prochaine étape possible pour une commande, et libellé du bouton.
+const NEXT_ORDER_STATUS = {
+  PAID: { status: "PREPARING", label: "En préparation" },
+  PREPARING: { status: "SHIPPED", label: "Expédiée" },
+  SHIPPED: { status: "DELIVERED", label: "Livrée" },
+};
+
+const EMPTY_FORM = {
+  name: "",
+  description: "",
+  price: "",
+  stock: "",
+  categoryId: "",
+  material: "",
+  colors: "",
+  sizes: "Unique",
+  lowStockThreshold: "5",
+};
 
 function MetricCards({ metrics }) {
   return (
@@ -54,59 +82,172 @@ function MetricCards({ metrics }) {
   );
 }
 
+function StockCard({ product, onUpdate }) {
+  const [value, setValue] = useState(String(product.stock));
+  const [isSaving, setIsSaving] = useState(false);
+  const lowStock = product.stock <= (product.lowStockThreshold ?? 5);
+
+  useEffect(() => {
+    setValue(String(product.stock));
+  }, [product.stock]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setIsSaving(true);
+
+    try {
+      await onUpdate(product.id, Number(value));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <article className="border border-black bg-white p-5">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm font-semibold">{product.name}</p>
+        <span
+          className={`border px-2 py-1 text-[0.625rem] uppercase ${
+            lowStock ? "border-[#B3261E] text-[#B3261E]" : "border-black"
+          }`}
+        >
+          {lowStock ? "Stock bas" : "Disponible"}
+        </span>
+      </div>
+
+      <p
+        className={`mt-3 font-serif text-5xl ${
+          lowStock ? "text-[#B3261E]" : ""
+        }`}
+      >
+        {product.stock}
+      </p>
+      <p className="mt-2 text-xs text-[#6B6B6B]">unités restantes</p>
+
+      <form onSubmit={submit} className="mt-5 flex gap-2">
+        <input
+          type="number"
+          min="0"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className="luxury-input min-w-0 flex-1"
+          aria-label={`Nouveau stock pour ${product.name}`}
+        />
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="luxury-button luxury-button--secondary whitespace-nowrap disabled:opacity-50"
+        >
+          {isSaving ? "…" : "Mettre à jour"}
+        </button>
+      </form>
+    </article>
+  );
+}
+
 export default function SellerDashboardPage({ section = "dashboard" }) {
   const [dashboard, setDashboard] = useState(null);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [profile, setProfile] = useState(null);
+  const [profileForm, setProfileForm] = useState({ shopName: "", shopDescription: "" });
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isProductFormOpen, setIsProductFormOpen] = useState(false);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [busyProductId, setBusyProductId] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(null);
   const [selectedImageName, setSelectedImageName] = useState("");
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    price: "",
-    stock: "",
-    category: "sacs",
-    material: "",
-    color: "Noir",
-    sizes: "Unique",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [reviews, setReviews] = useState([]);
+  const [reviewsPage, setReviewsPage] = useState(0);
+  const [reviewsHasMore, setReviewsHasMore] = useState(false);
+  const [isLoadingMoreReviews, setIsLoadingMoreReviews] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
-  const { success } = useToast();
+  const { success, error } = useToast();
 
   useEffect(() => {
-    getSellerDashboard().then(setDashboard);
-    getProducts({ pageSize: 50 }).then((response) => setProducts(response.items));
-    getSellerOrders().then(setOrders);
+    let cancelled = false;
+
+    async function load() {
+      const results = await Promise.allSettled([
+        getMySellerDashboard(),
+        getSellerProducts(),
+        getMySellerOrders(),
+        getCategories(),
+        getMySellerProfile(),
+        getMySellerReviews({ page: 0, size: 12 }),
+      ]);
+
+      if (cancelled) return;
+
+      const [
+        dashboardResult,
+        productsResult,
+        ordersResult,
+        categoriesResult,
+        profileResult,
+        reviewsResult,
+      ] = results;
+
+      if (dashboardResult.status === "fulfilled") {
+        setDashboard(dashboardResult.value);
+      } else {
+        setErrorMessage(
+          dashboardResult.reason?.message ||
+            "Impossible de charger votre espace vendeur.",
+        );
+      }
+
+      if (productsResult.status === "fulfilled") {
+        setProducts(productsResult.value.items);
+      }
+
+      if (ordersResult.status === "fulfilled") {
+        setOrders(ordersResult.value);
+      }
+
+      if (categoriesResult.status === "fulfilled") {
+        setCategories(categoriesResult.value);
+        setForm((current) => ({
+          ...current,
+          categoryId: current.categoryId || categoriesResult.value[0]?.id || "",
+        }));
+      }
+
+      if (profileResult.status === "fulfilled") {
+        setProfile(profileResult.value);
+      }
+
+      if (reviewsResult.status === "fulfilled") {
+        setReviews(reviewsResult.value.items);
+        setReviewsPage(reviewsResult.value.page);
+        setReviewsHasMore(reviewsResult.value.hasMore);
+      } else if (dashboardResult.status === "fulfilled") {
+        setReviews(dashboardResult.value.reviews);
+      }
+
+      setIsLoading(false);
+    }
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  async function handleProductSubmit(event) {
-    event.preventDefault();
-
-    const createdProduct = await createSellerProduct({
-      ...form,
-      sizes: form.sizes
-        .split(",")
-        .map((size) => size.trim())
-        .filter(Boolean),
-    });
-
-    setProducts((currentProducts) => [createdProduct, ...currentProducts]);
-    setIsProductFormOpen(false);
-    setSelectedImageName("");
-
-    setForm({
-      name: "",
-      description: "",
-      price: "",
-      stock: "",
-      category: "sacs",
-      material: "",
-      color: "Noir",
-      sizes: "Unique",
-    });
-
-    success("Le produit a été ajouté à votre catalogue.");
-  }
+  useEffect(() => {
+    if (profile) {
+      setProfileForm({
+        shopName: profile.shopName || "",
+        shopDescription: profile.shopDescription || "",
+      });
+    }
+  }, [profile]);
 
   function updateField(field, value) {
     setForm((currentForm) => ({
@@ -115,12 +256,196 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
     }));
   }
 
+  function resetForm() {
+    setEditingProductId(null);
+    setForm({
+      ...EMPTY_FORM,
+      categoryId: categories[0]?.id || "",
+    });
+    setSelectedImage(null);
+    setSelectedImageName("");
+  }
+
+  function startEditingProduct(product) {
+    setEditingProductId(product.id);
+    setForm({
+      name: product.name,
+      description: product.description,
+      price: String(product.price),
+      stock: String(product.stock),
+      categoryId: product.categoryId ?? categories[0]?.id ?? "",
+      material: product.material || "",
+      colors: (product.colors ?? []).map((color) => color.name).join(", "),
+      sizes: (product.sizes ?? []).join(", "),
+      lowStockThreshold: String(product.lowStockThreshold ?? 5),
+    });
+    setSelectedImage(null);
+    setSelectedImageName("");
+    setIsProductFormOpen(true);
+  }
+
+  async function handleProductSubmit(event) {
+    event.preventDefault();
+    setIsSavingProduct(true);
+
+    const editingProduct = products.find(
+      (product) => product.id === editingProductId,
+    );
+    const payload = {
+      ...form,
+      colors: form.colors
+        .split(",")
+        .map((color) => color.trim())
+        .filter(Boolean),
+      sizes: form.sizes
+        .split(",")
+        .map((size) => size.trim())
+        .filter(Boolean),
+      imageFile: selectedImage,
+      // Modifier un produit inactif ne doit pas le réactiver au passage.
+      active: editingProduct?.active ?? true,
+    };
+
+    try {
+      if (editingProductId) {
+        const updatedProduct = await updateSellerProduct(editingProductId, payload);
+
+        setProducts((currentProducts) =>
+          currentProducts.map((product) =>
+            product.id === editingProductId ? updatedProduct : product,
+          ),
+        );
+        success("Le produit a été mis à jour.");
+      } else {
+        const createdProduct = await createSellerProduct(payload);
+
+        setProducts((currentProducts) => [createdProduct, ...currentProducts]);
+        success("Le produit a été ajouté à votre catalogue.");
+      }
+
+      setIsProductFormOpen(false);
+      resetForm();
+    } catch (requestError) {
+      error(requestError.message || "Impossible d'enregistrer le produit.");
+    } finally {
+      setIsSavingProduct(false);
+    }
+  }
+
+  async function handleToggleProduct(product) {
+    setBusyProductId(product.id);
+
+    try {
+      if (product.active) {
+        await deactivateSellerProduct(product.id);
+        setProducts((currentProducts) =>
+          currentProducts.map((item) =>
+            item.id === product.id ? { ...item, active: false } : item,
+          ),
+        );
+        success("Le produit a été désactivé.");
+      } else {
+        const updated = await updateSellerProduct(product.id, {
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          stock: product.stock,
+          categoryId: product.categoryId,
+          material: product.material,
+          colors: (product.colors ?? []).map((color) => color.name),
+          sizes: product.sizes ?? [],
+          lowStockThreshold: product.lowStockThreshold,
+          active: true,
+        });
+
+        setProducts((currentProducts) =>
+          currentProducts.map((item) =>
+            item.id === product.id ? updated : item,
+          ),
+        );
+        success("Le produit a été réactivé.");
+      }
+    } catch (requestError) {
+      error(requestError.message || "Impossible de modifier le produit.");
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  async function handleOrderStatus(order) {
+    const next = NEXT_ORDER_STATUS[order.statusCode];
+    if (!next) return;
+
+    setUpdatingOrderId(order.id);
+
+    try {
+      const updated = await updateSellerOrderStatus(order.id, next.status);
+      setOrders((currentOrders) =>
+        currentOrders.map((item) => (item.id === order.id ? updated : item)),
+      );
+      success(`Commande #${order.id} mise à jour.`);
+    } catch (requestError) {
+      error(requestError.message || "Impossible de mettre à jour la commande.");
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
+  async function loadMoreReviews() {
+    setIsLoadingMoreReviews(true);
+
+    try {
+      const next = await getMySellerReviews({ page: reviewsPage + 1, size: 12 });
+      setReviews((currentReviews) => [...currentReviews, ...next.items]);
+      setReviewsPage(next.page);
+      setReviewsHasMore(next.hasMore);
+    } catch (requestError) {
+      error(requestError.message || "Impossible de charger les avis.");
+    } finally {
+      setIsLoadingMoreReviews(false);
+    }
+  }
+
+  async function handleStockUpdate(productId, stockQuantity) {
+    try {
+      const updated = await updateSellerProductStock(productId, stockQuantity);
+      setProducts((currentProducts) =>
+        currentProducts.map((product) =>
+          product.id === productId ? { ...product, stock: updated.stock, active: updated.active } : product,
+        ),
+      );
+      success("Le stock a été mis à jour.");
+    } catch (requestError) {
+      error(requestError.message || "Impossible de mettre à jour le stock.");
+    }
+  }
+
+  async function handleProfileSubmit(event) {
+    event.preventDefault();
+
+    try {
+      const updated = await updateMySellerProfile(profileForm);
+      setProfile(updated);
+      success("Vos paramètres ont été enregistrés.");
+    } catch (requestError) {
+      error(requestError.message || "Impossible d'enregistrer vos paramètres.");
+    }
+  }
+
   const lowStockProducts = useMemo(
-    () => products.filter((product) => product.stock <= 5),
+    () =>
+      products.filter(
+        (product) => product.stock <= (product.lowStockThreshold ?? 5),
+      ),
     [products],
   );
 
-  if (!dashboard) {
+  const sortedProducts = useMemo(
+    () => [...products].sort((a, b) => a.stock - b.stock),
+    [products],
+  );
+
+  if (isLoading) {
     return (
       <DashboardLayout role="vendeur" title={sectionTitles[section]}>
         <p className="text-sm text-[#6B6B6B]">
@@ -130,9 +455,25 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
     );
   }
 
+  if (!dashboard && errorMessage) {
+    return (
+      <DashboardLayout role="vendeur" title={sectionTitles[section]}>
+        <p className="border border-[#B3261E] p-5 text-sm text-[#B3261E]">
+          {errorMessage}
+        </p>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout role="vendeur" title={sectionTitles[section]}>
-      {section === "dashboard" && (
+      {errorMessage && dashboard && (
+        <p className="mb-6 border border-[#B3261E] p-4 text-sm text-[#B3261E]">
+          {errorMessage}
+        </p>
+      )}
+
+      {section === "dashboard" && dashboard && (
         <div className="space-y-7">
           <MetricCards metrics={dashboard.metrics} />
 
@@ -140,10 +481,10 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
             <section className="border border-black bg-white p-5 sm:p-7">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="eyebrow">30 derniers jours</p>
+                  <p className="eyebrow">7 derniers jours</p>
                   <h2 className="mt-2 font-serif text-3xl">Ventes</h2>
                 </div>
-                <span className="text-sm">{formatPrice(8790)}</span>
+                <span className="text-sm">{formatPrice(dashboard.revenue)}</span>
               </div>
 
               <div className="mt-8 h-72">
@@ -191,6 +532,12 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               <h2 className="mt-2 font-serif text-3xl">Best-sellers</h2>
 
               <div className="mt-7 space-y-5">
+                {dashboard.bestSellers.length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucune vente enregistrée pour le moment.
+                  </p>
+                )}
+
                 {dashboard.bestSellers.map((product, index) => (
                   <div
                     key={product.name}
@@ -237,7 +584,7 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                       key={order.id}
                       className="border-b border-neutral-200"
                     >
-                      <td className="p-5 font-semibold">{order.id}</td>
+                      <td className="p-5 font-semibold">#{order.id}</td>
                       <td className="p-5">{order.customerName}</td>
                       <td className="p-5">
                         <span className="border border-black px-2 py-1 text-[0.625rem] font-semibold tracking-[0.1em] uppercase">
@@ -247,6 +594,14 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                       <td className="p-5">{formatPrice(order.total)}</td>
                     </tr>
                   ))}
+
+                  {orders.length === 0 && (
+                    <tr>
+                      <td className="p-5 text-sm text-[#6B6B6B]" colSpan={4}>
+                        Aucune commande pour le moment.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -264,7 +619,15 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
 
             <button
               type="button"
-              onClick={() => setIsProductFormOpen((value) => !value)}
+              onClick={() => {
+                if (isProductFormOpen) {
+                  setIsProductFormOpen(false);
+                  resetForm();
+                } else {
+                  resetForm();
+                  setIsProductFormOpen(true);
+                }
+              }}
               className="luxury-button"
             >
               <PackagePlus size={17} className="mr-2" />
@@ -286,17 +649,18 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               />
 
               <select
-                value={form.category}
+                value={form.categoryId}
                 onChange={(event) =>
-                  updateField("category", event.target.value)
+                  updateField("categoryId", event.target.value)
                 }
                 className="luxury-input"
+                aria-label="Catégorie du produit"
               >
-                <option value="sacs">Sacs</option>
-                <option value="femme">Femme</option>
-                <option value="homme">Homme</option>
-                <option value="accessoires">Accessoires</option>
-                <option value="voyage">Voyage</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
               </select>
 
               <textarea
@@ -314,7 +678,8 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 required
                 type="number"
                 min="1"
-                placeholder="Prix (€)"
+                step="0.01"
+                placeholder="Prix (MAD)"
                 value={form.price}
                 onChange={(event) => updateField("price", event.target.value)}
                 className="luxury-input"
@@ -331,6 +696,17 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               />
 
               <input
+                type="number"
+                min="0"
+                placeholder="Seuil d'alerte stock"
+                value={form.lowStockThreshold}
+                onChange={(event) =>
+                  updateField("lowStockThreshold", event.target.value)
+                }
+                className="luxury-input"
+              />
+
+              <input
                 placeholder="Matière"
                 value={form.material}
                 onChange={(event) =>
@@ -340,9 +716,9 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               />
 
               <input
-                placeholder="Couleur"
-                value={form.color}
-                onChange={(event) => updateField("color", event.target.value)}
+                placeholder="Couleurs, séparées par des virgules"
+                value={form.colors}
+                onChange={(event) => updateField("colors", event.target.value)}
                 className="luxury-input"
               />
 
@@ -350,7 +726,7 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 placeholder="Tailles, séparées par des virgules"
                 value={form.sizes}
                 onChange={(event) => updateField("sizes", event.target.value)}
-                className="luxury-input md:col-span-2"
+                className="luxury-input"
               />
 
               <label className="border border-dashed border-black p-4 text-sm md:col-span-2">
@@ -361,22 +737,22 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                   accept="image/jpeg,image/png,image/webp"
                   className="mt-3 block w-full text-xs"
                   onChange={(event) => {
-                 const file = event.target.files?.[0];
+                    const file = event.target.files?.[0];
 
-  if (
-    !file ||
-    !ALLOWED_IMAGE_TYPES.has(file.type) ||
-    file.size > MAX_IMAGE_SIZE
-  ) {
-    event.target.value = "";
-    setSelectedImageName("");
-    return;
-  }
+                    if (
+                      !file ||
+                      !ALLOWED_IMAGE_TYPES.has(file.type) ||
+                      file.size > MAX_IMAGE_SIZE
+                    ) {
+                      event.target.value = "";
+                      setSelectedImage(null);
+                      setSelectedImageName("");
+                      return;
+                    }
 
-  setSelectedImageName(file.name);
-}}
-                  
-                
+                    setSelectedImage(file);
+                    setSelectedImageName(file.name);
+                  }}
                 />
 
                 <p className="mt-2 text-xs text-[#6B6B6B]">
@@ -384,19 +760,36 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 </p>
               </label>
 
-              
-             {selectedImageName && (
-  <p className="text-sm text-[#6B6B6B]">
-    Image sélectionnée : {selectedImageName}
-  </p>
-)}
+              {selectedImageName && (
+                <p className="text-sm text-[#6B6B6B]">
+                  Image sélectionnée : {selectedImageName}
+                </p>
+              )}
 
-              <button
-                type="submit"
-                className="luxury-button w-fit md:col-span-2"
-              >
-                Enregistrer le produit
-              </button>
+              <div className="flex flex-wrap gap-3 md:col-span-2">
+                <button
+                  type="submit"
+                  disabled={isSavingProduct}
+                  className="luxury-button w-fit disabled:opacity-50"
+                >
+                  {isSavingProduct
+                    ? "Enregistrement…"
+                    : editingProductId
+                      ? "Mettre à jour le produit"
+                      : "Enregistrer le produit"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProductFormOpen(false);
+                    resetForm();
+                  }}
+                  className="luxury-button luxury-button--secondary w-fit"
+                >
+                  Annuler
+                </button>
+              </div>
             </form>
           )}
 
@@ -409,6 +802,7 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                   <th className="p-5">Prix</th>
                   <th className="p-5">Stock</th>
                   <th className="p-5">Statut</th>
+                  <th className="p-5">Actions</th>
                 </tr>
               </thead>
 
@@ -419,15 +813,19 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                     className="border-b border-neutral-200"
                   >
                     <td className="flex items-center gap-3 p-5">
-                      <img
-                        src={product.image}
-                        alt=""
-                        className="h-12 w-9 bg-[#F5F0E8] object-cover"
-                      />
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt=""
+                          className="h-12 w-9 bg-[#F5F0E8] object-cover"
+                        />
+                      ) : (
+                        <span className="h-12 w-9 bg-[#F5F0E8]" />
+                      )}
                       <span className="font-semibold">{product.name}</span>
                     </td>
                     <td className="p-5 capitalize">
-                      {product.categories[0]}
+                      {product.categoryName || product.categories[0]}
                     </td>
                     <td className="p-5">{formatPrice(product.price)}</td>
                     <td className="p-5">{product.stock}</td>
@@ -436,8 +834,40 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                         {product.active ? "Actif" : "Inactif"}
                       </span>
                     </td>
+                    <td className="p-5">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEditingProduct(product)}
+                          className="border border-black px-3 py-1 text-xs transition-colors hover:bg-black hover:text-white"
+                        >
+                          Modifier
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleProduct(product)}
+                          disabled={busyProductId === product.id}
+                          className="border border-black px-3 py-1 text-xs transition-colors hover:bg-black hover:text-white disabled:opacity-50"
+                        >
+                          {busyProductId === product.id
+                            ? "…"
+                            : product.active
+                              ? "Désactiver"
+                              : "Réactiver"}
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
+
+                {products.length === 0 && (
+                  <tr>
+                    <td className="p-5 text-sm text-[#6B6B6B]" colSpan={6}>
+                      Aucun produit pour le moment.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -454,23 +884,55 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
                 <th className="p-5">Date</th>
                 <th className="p-5">Statut</th>
                 <th className="p-5">Total</th>
+                <th className="p-5">Actions</th>
               </tr>
             </thead>
 
             <tbody>
               {orders.map((order) => (
                 <tr key={order.id} className="border-b border-neutral-200">
-                  <td className="p-5 font-semibold">{order.id}</td>
-                  <td className="p-5">{order.customerName}</td>
-                  <td className="p-5">{order.date}</td>
+                  <td className="p-5 font-semibold">#{order.id}</td>
+                  <td className="p-5">
+                    <span className="block">{order.customerName}</span>
+                    {order.customerEmail && (
+                      <span className="mt-1 block text-xs text-[#6B6B6B]">
+                        {order.customerEmail}
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-5">{formatDate(order.date)}</td>
                   <td className="p-5">
                     <span className="border border-black px-2 py-1 text-[0.625rem] uppercase">
                       {order.status}
                     </span>
                   </td>
                   <td className="p-5">{formatPrice(order.total)}</td>
+                  <td className="p-5">
+                    {NEXT_ORDER_STATUS[order.statusCode] ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOrderStatus(order)}
+                        disabled={updatingOrderId === order.id}
+                        className="border border-black px-3 py-1 text-xs transition-colors hover:bg-black hover:text-white disabled:opacity-50"
+                      >
+                        {updatingOrderId === order.id
+                          ? "…"
+                          : NEXT_ORDER_STATUS[order.statusCode].label}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-[#6B6B6B]">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
+
+              {orders.length === 0 && (
+                <tr>
+                  <td className="p-5 text-sm text-[#6B6B6B]" colSpan={6}>
+                    Aucune commande pour le moment.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -479,34 +941,30 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
       {section === "stock" && (
         <div>
           <p className="eyebrow">Inventaire</p>
-          <h2 className="mt-2 font-serif text-4xl">Alertes de stock</h2>
+          <h2 className="mt-2 font-serif text-4xl">Gestion du stock</h2>
+          <p className="mt-3 text-sm text-[#6B6B6B]">
+            {lowStockProducts.length} produit(s) sous le seuil d&apos;alerte.
+          </p>
 
           <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {lowStockProducts.map((product) => (
-              <article
+            {sortedProducts.map((product) => (
+              <StockCard
                 key={product.id}
-                className="border border-black bg-white p-5"
-              >
-                <p className="text-sm font-semibold">{product.name}</p>
-                <p className="mt-3 font-serif text-5xl text-[#B3261E]">
-                  {product.stock}
-                </p>
-                <p className="mt-2 text-xs text-[#6B6B6B]">
-                  unités restantes
-                </p>
-                <button
-                  type="button"
-                  className="luxury-button luxury-button--secondary mt-5 w-full"
-                >
-                  Mettre à jour le stock
-                </button>
-              </article>
+                product={product}
+                onUpdate={handleStockUpdate}
+              />
             ))}
+
+            {sortedProducts.length === 0 && (
+              <p className="text-sm text-[#6B6B6B]">
+                Aucun produit à gérer pour le moment.
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {section === "statistiques" && (
+      {section === "statistiques" && dashboard && (
         <div className="space-y-7">
           <MetricCards metrics={dashboard.metrics} />
 
@@ -537,9 +995,9 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
         </div>
       )}
 
-      {section === "avis" && (
+      {section === "avis" && dashboard && (
         <div className="space-y-4">
-          {dashboard.reviews.map((review) => (
+          {reviews.map((review) => (
             <article key={review.id} className="border border-black bg-white p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -561,6 +1019,23 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
               </span>
             </article>
           ))}
+
+          {reviews.length === 0 && (
+            <p className="text-sm text-[#6B6B6B]">
+              Aucun avis client pour le moment.
+            </p>
+          )}
+
+          {reviewsHasMore && (
+            <button
+              type="button"
+              onClick={loadMoreReviews}
+              disabled={isLoadingMoreReviews}
+              className="luxury-button luxury-button--secondary w-fit disabled:opacity-50"
+            >
+              {isLoadingMoreReviews ? "Chargement…" : "Afficher plus d'avis"}
+            </button>
+          )}
         </div>
       )}
 
@@ -569,23 +1044,43 @@ export default function SellerDashboardPage({ section = "dashboard" }) {
           <p className="eyebrow">Boutique</p>
           <h2 className="mt-2 font-serif text-4xl">Paramètres vendeur</h2>
 
-          <div className="mt-8 space-y-6">
+          {profile && (
+            <p className="mt-4 inline-block border border-black px-3 py-1 text-[0.625rem] font-semibold tracking-[0.1em] uppercase">
+              {profile.approved ? "Boutique approuvée" : "En attente d'approbation"}
+            </p>
+          )}
+
+          <form onSubmit={handleProfileSubmit} className="mt-8 space-y-6">
             <input
               className="luxury-input"
-              defaultValue="Atelier Morel"
+              value={profileForm.shopName}
+              onChange={(event) =>
+                setProfileForm((current) => ({
+                  ...current,
+                  shopName: event.target.value,
+                }))
+              }
               placeholder="Nom de la boutique"
+              required
             />
 
             <textarea
               className="luxury-input resize-none"
               rows="4"
-              defaultValue="Créations artisanales et pièces de voyage."
+              value={profileForm.shopDescription}
+              onChange={(event) =>
+                setProfileForm((current) => ({
+                  ...current,
+                  shopDescription: event.target.value,
+                }))
+              }
+              placeholder="Description de la boutique"
             />
 
-            <button type="button" className="luxury-button">
+            <button type="submit" className="luxury-button">
               Enregistrer
             </button>
-          </div>
+          </form>
         </div>
       )}
     </DashboardLayout>

@@ -44,6 +44,22 @@ public class OrderCancellationService {
         CustomerOrder order = orderRepository.findWithLockByIdAndUserEmail(orderId, email)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
 
+        return cancelOrder(order);
+    }
+
+    @Transactional
+    public OrderResponse cancelGuest(Long orderId, String guestToken) {
+        if (guestToken == null || guestToken.isBlank()) {
+            throw new OrderNotFoundException(orderId);
+        }
+
+        CustomerOrder order = orderRepository.findWithLockByIdAndGuestToken(orderId, guestToken)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+        return cancelOrder(order);
+    }
+
+    private OrderResponse cancelOrder(CustomerOrder order) {
         OrderStatus status = order.getStatus();
         if (status != OrderStatus.PENDING_PAYMENT && status != OrderStatus.PAID) {
             throw new BadRequestException("Order can no longer be cancelled");
@@ -66,7 +82,7 @@ public class OrderCancellationService {
 
         // Une commande déjà payée est remboursée (paiement simulé).
         if (status == OrderStatus.PAID) {
-            paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+            paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
                     .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESSFUL)
                     .forEach(payment -> payment.setStatus(PaymentStatus.REFUNDED));
         }

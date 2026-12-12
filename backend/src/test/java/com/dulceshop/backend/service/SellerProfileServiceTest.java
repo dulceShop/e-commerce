@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +62,37 @@ class SellerProfileServiceTest {
         assertThrows(
                 ProfileNotFoundException.class,
                 () -> sellerProfileService.approve(99L)
+        );
+    }
+
+    @Test
+    void reject_deletesRequestAndKeepsUserAsCustomer() {
+        User user = new User();
+        user.setId(4L);
+        user.setRole(Role.CUSTOMER);
+
+        SellerProfile profile = new SellerProfile();
+        profile.setId(6L);
+        profile.setUser(user);
+        profile.setShopName("Boutique Refusée");
+
+        when(sellerProfileRepository.findById(6L))
+                .thenReturn(Optional.of(profile));
+
+        sellerProfileService.reject(6L);
+
+        assertEquals(Role.CUSTOMER, user.getRole());
+        verify(sellerProfileRepository).delete(profile);
+    }
+
+    @Test
+    void reject_throwsException_whenProfileDoesNotExist() {
+        when(sellerProfileRepository.findById(99L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                ProfileNotFoundException.class,
+                () -> sellerProfileService.reject(99L)
         );
     }
 }

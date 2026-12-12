@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Tag, Trash2 } from "lucide-react";
 import QuantityStepper from "../components/ui/QuantityStepper";
+import { validateCoupon } from "../api/couponApi";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
 import { useState } from "react";
@@ -9,10 +10,15 @@ import { useToast } from "../context/ToastContext";
 export default function CartPage() {
   const { items, subtotal, updateQuantity, removeItem } = useCart();
   const [promoCode, setPromoCode] = useState("");
-  const [discount, setDiscount] = useState(0);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const navigate = useNavigate();
   const { success, error } = useToast();
 
+  // La remise suit le sous-total : elle se recalcule si la quantité change.
+  const discount = appliedCoupon
+    ? Math.round((subtotal * appliedCoupon.discountPercent) / 100)
+    : 0;
   const total = Math.max(0, subtotal - discount);
 
   async function handleCartAction(action) {
@@ -23,15 +29,30 @@ export default function CartPage() {
     }
   }
 
-  function applyPromo(event) {
+  async function applyPromo(event) {
     event.preventDefault();
 
-    if (promoCode.trim().toUpperCase() === "DULCE10") {
-      setDiscount(Math.round(subtotal * 0.1));
-      success("Le code DULCE10 a été appliqué.");
-    } else {
-      setDiscount(0);
-      error("Ce code promotionnel n'est pas valide.");
+    const code = promoCode.trim();
+
+    if (!code) {
+      setAppliedCoupon(null);
+      return;
+    }
+
+    setIsApplyingPromo(true);
+
+    try {
+      const coupon = await validateCoupon(code);
+      setAppliedCoupon({
+        code: coupon.code,
+        discountPercent: coupon.discountPercent,
+      });
+      success(`Le code ${coupon.code} a été appliqué (-${coupon.discountPercent} %).`);
+    } catch (requestError) {
+      setAppliedCoupon(null);
+      error(requestError.message || "Ce code promotionnel n'est pas valide.");
+    } finally {
+      setIsApplyingPromo(false);
     }
   }
 
@@ -153,15 +174,24 @@ export default function CartPage() {
                 placeholder="Votre code"
                 className="min-w-0 flex-1 py-3 text-sm outline-none"
               />
-              <button type="submit" className="text-[0.625rem] font-semibold tracking-[0.12em] uppercase">
-                Appliquer
+              <button type="submit" disabled={isApplyingPromo} className="text-[0.625rem] font-semibold tracking-[0.12em] uppercase disabled:opacity-50">
+                {isApplyingPromo ? "…" : "Appliquer"}
               </button>
             </div>
+            {appliedCoupon && (
+              <p className="mt-3 text-xs text-[#8B6B3E]">
+                Code {appliedCoupon.code} appliqué (-{appliedCoupon.discountPercent} %)
+              </p>
+            )}
           </form>
 
           <button
             type="button"
-            onClick={() => navigate("/commande", { state: { total, discount } })}
+            onClick={() =>
+              navigate("/commande", {
+                state: { total, discount, couponCode: appliedCoupon?.code ?? "" },
+              })
+            }
             className="luxury-button mt-8 w-full"
           >
             Passer la commande

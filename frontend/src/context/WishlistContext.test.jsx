@@ -57,11 +57,32 @@ test("client connecté : ajoute le favori via l'API puis recharge la liste", asy
     "dulceshop_auth_user",
     JSON.stringify({ id: 1, firstName: "Sara", lastName: "A", email: "s@x.co", role: "client" }),
   );
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValueOnce(jsonResponse(200, [])) // chargement initial
-    .mockResolvedValueOnce(jsonResponse(201, backendProduct)) // POST
-    .mockResolvedValueOnce(jsonResponse(200, [backendProduct])); // rechargement
+  let liked = false;
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url);
+
+    // Requêtes de resynchronisation de la session (AuthProvider).
+    if (path.endsWith("/api/me")) {
+      return jsonResponse(200, {
+        id: 1,
+        firstName: "Sara",
+        lastName: "A",
+        email: "s@x.co",
+        role: "CUSTOMER",
+      });
+    }
+
+    if (path.endsWith("/api/seller-profiles/me")) {
+      return jsonResponse(404, {});
+    }
+
+    if (options.method === "POST") {
+      liked = true;
+      return jsonResponse(201, backendProduct);
+    }
+
+    return jsonResponse(200, liked ? [backendProduct] : []);
+  });
   vi.stubGlobal("fetch", fetchMock);
 
   renderProbe();
@@ -70,5 +91,9 @@ test("client connecté : ajoute le favori via l'API puis recharge la liste", asy
   await act(async () => screen.getByText("toggle").click());
 
   await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("1"));
-  expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+
+  const postCall = fetchMock.mock.calls.find(
+    ([, options]) => options?.method === "POST",
+  );
+  expect(postCall).toBeTruthy();
 });

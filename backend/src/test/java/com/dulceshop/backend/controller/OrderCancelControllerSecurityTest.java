@@ -64,7 +64,9 @@ class OrderCancelControllerSecurityTest {
                         new BigDecimal("40.00"),
                         "12 rue des Fleurs, Oujda",
                         LocalDateTime.now(),
-                        List.of()));
+                        List.of(),
+                        BigDecimal.ZERO,
+                        null));
 
         mockMvc.perform(post("/api/orders/20/cancel"))
                 .andExpect(status().isOk())
