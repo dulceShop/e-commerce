@@ -64,6 +64,39 @@ export async function createReview(productId, { rating, comment }) {
   }
 }
 
+// Avis vus par l'administrateur : tous les avis, publiés ou en attente.
+export function toFrontendAdminReview(review) {
+  return {
+    id: String(review.id),
+    productId: String(review.productId),
+    author: review.authorName,
+    rating: review.rating,
+    comment: review.comment,
+    approved: Boolean(review.approved),
+    status: review.approved ? "Publié" : "En attente",
+    date: review.createdAt,
+  };
+}
+
+export async function getAdminReviews({ page = 0, size = 50 } = {}) {
+  const response = await apiRequest(`/api/admin/reviews?page=${page}&size=${size}`);
+
+  return {
+    items: response.content.map(toFrontendAdminReview),
+    total: response.totalElements,
+  };
+}
+
+// Publie (approved = true) ou masque (approved = false) un avis.
+export async function setReviewApproval(id, approved) {
+  return toFrontendAdminReview(
+    await apiRequest(`/api/admin/reviews/${id}/approval`, {
+      method: "PATCH",
+      body: { approved },
+    }),
+  );
+}
+
 export function averageRating(reviews) {
   if (reviews.length === 0) return 0;
   return reviews.reduce((total, review) => total + review.rating, 0) / reviews.length;

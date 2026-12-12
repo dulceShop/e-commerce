@@ -1,6 +1,7 @@
 package com.dulceshop.backend.repository;
 
 import com.dulceshop.backend.entity.CustomerOrder;
+import com.dulceshop.backend.entity.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +17,13 @@ import java.util.Optional;
 public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
 
     Page<CustomerOrder> findByUserEmail(String email, Pageable pageable);
+
+    // Liste administrateur : toutes les commandes, les plus récentes d'abord.
+    @EntityGraph(attributePaths = {"user"})
+    Page<CustomerOrder> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user"})
+    Page<CustomerOrder> findByStatusOrderByCreatedAtDesc(OrderStatus status, Pageable pageable);
 
     // Commandes contenant au moins un produit du vendeur connecté.
     @EntityGraph(attributePaths = {"items", "items.product", "items.product.seller", "user"})
