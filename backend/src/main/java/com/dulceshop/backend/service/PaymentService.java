@@ -41,26 +41,18 @@ public class PaymentService {
         CustomerOrder order = orderRepository.findWithLockByIdAndUserEmail(orderId, email)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
 
-        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
-            throw new BadRequestException("Order is not awaiting payment");
-        }
+        return completePayment(order, request);
+    }
 
-        Payment payment = new Payment();
-        payment.setOrder(order);
-        payment.setTransactionReference(
-                "PAY-" + UUID.randomUUID().toString().replace("-", "").toUpperCase());
-        payment.setAmount(order.getTotalAmount());
-        payment.setCurrency(CURRENCY);
-        payment.setMethod(request.method());
+    /**
+     * Paiement simulé d'une commande passée sans compte, identifiée par
+     * le jeton secret renvoyé à la création de la commande.
+     */
+    @Transactional
+    public PaymentResponse payGuest(Long orderId, String guestToken, PaymentRequest request) {
+        CustomerOrder order = findGuestOrderForUpdate(orderId, guestToken);
 
-                if (Boolean.TRUE.equals(request.simulateFailure())) {
-            payment.setStatus(PaymentStatus.FAILED);
-        } else {
-            payment.setStatus(PaymentStatus.SUCCESSFUL);
-            order.setStatus(OrderStatus.PAID);
-        }
-
-        return PaymentResponse.from(paymentRepository.save(payment));
+        return completePayment(order, request);
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +65,48 @@ public class PaymentService {
         return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
                 .map(PaymentResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> findForGuestOrder(Long orderId, String guestToken) {
+        CustomerOrder order = orderRepository.findByIdAndGuestToken(orderId, guestToken)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
+                .map(PaymentResponse::from)
+                .toList();
+    }
+
+    private PaymentResponse completePayment(CustomerOrder order, PaymentRequest request) {
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BadRequestException("Order is not awaiting payment");
+        }
+
+        Payment payment = new Payment();
+        payment.setOrder(order);
+        payment.setTransactionReference(
+                "PAY-" + UUID.randomUUID().toString().replace("-", "").toUpperCase());
+        payment.setAmount(order.getTotalAmount());
+        payment.setCurrency(CURRENCY);
+        payment.setMethod(request.method());
+
+        if (Boolean.TRUE.equals(request.simulateFailure())) {
+            payment.setStatus(PaymentStatus.FAILED);
+        } else {
+            payment.setStatus(PaymentStatus.SUCCESSFUL);
+            order.setStatus(OrderStatus.PAID);
+        }
+
+        return PaymentResponse.from(paymentRepository.save(payment));
+    }
+
+    private CustomerOrder findGuestOrderForUpdate(Long orderId, String guestToken) {
+        if (guestToken == null || guestToken.isBlank()) {
+            throw new OrderNotFoundException(orderId);
+        }
+
+        return orderRepository.findWithLockByIdAndGuestToken(orderId, guestToken)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
     }
 
     private User findCustomer(String email) {

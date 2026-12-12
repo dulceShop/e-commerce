@@ -126,7 +126,8 @@ export default function RegisterPage() {
 
       {form.role === "vendeur" && (
         <div className="mt-6 border border-[#8B6B3E] bg-[#F5F0E8] p-4 text-sm leading-6">
-          Votre compte vendeur sera validé par notre équipe avant publication de vos produits.
+          Votre inscription crée d&apos;abord un compte client. Notre équipe valide
+          ensuite votre boutique : l&apos;accès vendeur est activé après approbation.
         </div>
       )}
 
@@ -240,7 +241,13 @@ export default function RegisterPage() {
         </label>
 
         <button type="submit" disabled={isLoading} className="luxury-button w-full disabled:opacity-50">
-          {isLoading ? <LoaderCircle className="animate-spin" size={17} /> : "Créer mon compte"}
+          {isLoading ? (
+            <LoaderCircle className="animate-spin" size={17} />
+          ) : form.role === "vendeur" ? (
+            "Envoyer ma demande de boutique"
+          ) : (
+            "Créer mon compte"
+          )}
         </button>
       </form>
 

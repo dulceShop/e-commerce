@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +25,13 @@ import java.util.List;
 public class SellerImageController {
 
     private final SellerImageService sellerImageService;
+
+    @GetMapping
+    public List<ProductImageResponse> find(Authentication authentication,
+                                          @PathVariable Long productId) {
+        return sellerImageService.find(
+                authentication.getName(), isAdmin(authentication), productId);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

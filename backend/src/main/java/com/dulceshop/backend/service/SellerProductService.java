@@ -17,6 +17,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class SellerProductService {
@@ -49,6 +51,8 @@ public class SellerProductService {
         if (request.active() != null) {
             product.setActive(request.active());
         }
+
+        applyAttributes(product, request);
 
         Product saved = productRepository.save(product);
         stockAlertService.checkStock(saved);
@@ -93,6 +97,8 @@ public class SellerProductService {
             product.setActive(request.active());
         }
 
+        applyAttributes(product, request);
+
         stockAlertService.checkStock(product);
 
         return ProductResponse.from(product);
@@ -131,6 +137,31 @@ public class SellerProductService {
 
         return productRepository.findByIdAndSellerId(id, seller.getId())
                 .orElseThrow(() -> new ProductNotFoundException(id));
+    }
+
+    private void applyAttributes(Product product, ProductRequest request) {
+        if (request.material() != null) {
+            String material = request.material().trim();
+            product.setMaterial(material.isEmpty() ? null : material);
+        }
+
+        if (request.colors() != null) {
+            product.setColors(joinCsv(request.colors()));
+        }
+
+        if (request.sizes() != null) {
+            product.setSizes(joinCsv(request.sizes()));
+        }
+    }
+
+    private String joinCsv(List<String> values) {
+        String joined = values.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(String::trim)
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(","));
+
+        return joined.isEmpty() ? null : joined;
     }
 
     private Category findCategory(Long categoryId) {

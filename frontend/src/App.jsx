@@ -27,6 +27,7 @@ function App() {
         <Route path="/categorie/:slug" element={<CatalogPage />} />
         <Route path="/produit/:id" element={<ProductPage />} />
         <Route path="/panier" element={<CartPage />} />
+        <Route path="/commande" element={<CheckoutPage />} />
         <Route path="/favoris" element={<WishlistPage />} />
         <Route path="/connexion" element={<LoginPage />} />
         <Route path="/inscription" element={<RegisterPage />} />
@@ -34,15 +35,6 @@ function App() {
         <Route path="/service-client" element={<ServiceClientPage />} />
         <Route path="/la-maison" element={<MaisonPage />} />
         <Route path="/mentions-legales" element={<LegalPage />} />
-
-        <Route
-          path="/commande"
-          element={
-            <ProtectedRoute allowedRoles={["client"]}>
-              <CheckoutPage />
-            </ProtectedRoute>
-          }
-        />
 
         <Route
           path="/compte"

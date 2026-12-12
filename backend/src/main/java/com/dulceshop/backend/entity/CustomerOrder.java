@@ -34,9 +34,20 @@ public class CustomerOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
+    // Nul pour une commande passée sans compte (visiteur).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
     private User user;
+
+    // Identifie le visiteur : jeton secret renvoyé à la création de la commande.
+    @Column(name = "guest_token", length = 64, unique = true)
+    private String guestToken;
+
+    @Column(name = "contact_name", length = 200)
+    private String contactName;
+
+    @Column(name = "contact_email", length = 150)
+    private String contactEmail;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -47,6 +58,13 @@ public class CustomerOrder {
 
     @Column(nullable = false, length = 500)
     private String shippingAddress;
+
+    // Code promotionnel utilisé (nul si aucun) et remise accordée.
+    @Column(length = 50)
+    private String couponCode;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

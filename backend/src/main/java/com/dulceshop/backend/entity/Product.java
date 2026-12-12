@@ -40,6 +40,14 @@ public class Product {
     private int lowStockThreshold=5;
     @Column(nullable=false)
     private boolean active=true;
+    // Attributs facultatifs affichés sur la fiche produit.
+    @Column(length=200)
+    private String material;
+    // Listes stockées sous forme de valeurs séparées par des virgules.
+    @Column(length=500)
+    private String colors;
+    @Column(length=500)
+    private String sizes;
     @Column(nullable = false,updatable = false)
     private LocalDateTime createdAt;
     @ManyToOne (fetch=FetchType.LAZY)

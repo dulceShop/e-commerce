@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cancelOrder, createOrder, getMyOrders, payOrder, toFrontendOrder } from "./orderApi";
+import {
+  cancelOrder,
+  createOrder,
+  getMyOrders,
+  payOrder,
+  toFrontendOrder,
+  updateSellerOrderStatus,
+} from "./orderApi";
 import { setToken } from "./http";
 
 function jsonResponse(status, body) {
@@ -83,5 +90,25 @@ describe("orderApi", () => {
 
     expect(orders).toHaveLength(1);
     expect(orders[0].items).toHaveLength(1);
+  });
+
+  test("updateSellerOrderStatus envoie la nouvelle étape au backend", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(200, {
+        ...backendOrder,
+        status: "PREPARING",
+        customerName: "Sara Alaoui",
+        customerEmail: "sara@example.com",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const order = await updateSellerOrderStatus("12", "PREPARING");
+
+    expect(fetchMock.mock.calls[0][0]).toContain("/api/seller/orders/12/status");
+    expect(fetchMock.mock.calls[0][1].method).toBe("PATCH");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ status: "PREPARING" });
+    expect(order.statusCode).toBe("PREPARING");
+    expect(order.status).toBe("En préparation");
   });
 });

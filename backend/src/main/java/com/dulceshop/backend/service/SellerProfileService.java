@@ -81,6 +81,13 @@ public class SellerProfileService {
         return toResponse(profile);
     }
 
+    public void reject(Long id) {
+        SellerProfile profile = findProfile(id);
+
+        // Le compte reste client : la demande peut être renvoyée plus tard.
+        sellerProfileRepository.delete(profile);
+    }
+
     private User findUserByEmail(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -98,6 +105,9 @@ public class SellerProfileService {
         return new SellerProfileResponse(
                 profile.getId(),
                 profile.getUser().getId(),
+                profile.getUser().getFirstName(),
+                profile.getUser().getLastName(),
+                profile.getUser().getEmail(),
                 profile.getShopName(),
                 profile.getShopDescription(),
                 profile.isApproved()

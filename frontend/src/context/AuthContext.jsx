@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { loginRequest, registerRequest } from "../api/authApi";
+import { loginRequest, refreshCurrentUser, registerRequest } from "../api/authApi";
 import { AUTH_EXPIRED_EVENT, clearToken, getToken } from "../api/http";
 
 const AuthContext = createContext(null);
@@ -36,6 +36,41 @@ export function AuthProvider({ children }) {
 
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, []);
+
+  // Resynchronise le rôle (ex. vendeur approuvé) et la demande de boutique.
+  useEffect(() => {
+    const token = getToken();
+
+    if (!token) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    refreshCurrentUser()
+      .then((freshUser) => {
+        // Ne pas écraser une connexion effectuée entre-temps (jeton différent).
+        if (!cancelled && getToken() === token) {
+          // Même session : on ne remplace que ce qui peut changer côté serveur
+          // (rôle, demande de boutique), sans écraser une modification en cours.
+          setUser((current) =>
+            current
+              ? {
+                  ...current,
+                  role: freshUser.role,
+                  sellerStatus: freshUser.sellerStatus,
+                  shopName: freshUser.shopName,
+                }
+              : freshUser,
+          );
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function login(credentials) {

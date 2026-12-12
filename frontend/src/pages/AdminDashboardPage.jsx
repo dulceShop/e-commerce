@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Check,
   Eye,
@@ -8,9 +9,22 @@ import {
   X,
 } from "lucide-react";
 import DashboardLayout from "../layouts/DashboardLayout";
+import {
+  NEXT_ORDER_ACTIONS,
+  ORDER_STATUS_FILTERS,
+  getAdminOrders,
+  updateAdminOrderStatus,
+} from "../api/adminOrderApi";
+import { ROLE_FILTERS, getAdminUsers, setUserActive } from "../api/adminUserApi";
 import { getAdminDashboard } from "../api/dashboardApi";
-import { getSellerOrders } from "../api/orderApi";
+import { getErrorMessage } from "../api/http";
 import { getProducts } from "../api/productApi";
+import { getAdminReviews, setReviewApproval } from "../api/reviewApi";
+import {
+  approveSellerRequest,
+  getSellerRequests,
+  rejectSellerRequest,
+} from "../api/sellerProfileApi";
 import { useToast } from "../context/ToastContext";
 import { formatPrice } from "../utils/format";
 
@@ -33,6 +47,21 @@ const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
 
 function sanitizeVideoSource(url) {
   return typeof url === "string" && url.startsWith("blob:") ? url : "";
+}
+
+// Demande de boutique du backend -> ligne affichée dans l'administration.
+function toVendorRow(request) {
+  const owner = [request.userFirstName, request.userLastName]
+    .filter(Boolean)
+    .join(" ");
+
+  return {
+    id: request.id,
+    shop: request.shopName,
+    owner: owner || request.userEmail || "—",
+    email: request.userEmail || "",
+    status: request.approved ? "Approuvé" : "En attente",
+  };
 }
 
 
@@ -60,51 +89,111 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [vendors, setVendors] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [orderFilter, setOrderFilter] = useState("Toutes");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous");
   const [heroActive, setHeroActive] = useState(true);
   const [selectedVideoName, setSelectedVideoName] = useState("");
-  const { success } = useToast();
+  const { success, error } = useToast();
 
   useEffect(() => {
-    getAdminDashboard().then((result) => {
-      setDashboard(result);
-      setUsers(result.users);
-      setVendors(result.vendors);
-    });
+    getAdminDashboard().then(setDashboard);
+
+    getSellerRequests()
+      .then((requests) => setVendors(requests.map(toVendorRow)))
+      .catch(() => setVendors([]));
 
     getProducts({ pageSize: 50 }).then((result) =>
       setProducts(result.items),
     );
 
-    getSellerOrders().then(setOrders);
+    getAdminReviews()
+      .then((result) => setReviews(result.items))
+      .catch(() => setReviews([]));
   }, []);
 
-  function updateVendorStatus(id, status) {
-    setVendors((currentVendors) =>
-      currentVendors.map((vendor) =>
-        vendor.id === id ? { ...vendor, status } : vendor,
-      ),
-    );
+  // Recherche et filtre exécutés côté serveur, avec une courte attente
+  // pour ne pas interroger l'API à chaque lettre tapée.
+  useEffect(() => {
+    if (section !== "utilisateurs") return undefined;
 
-    success(
-      status === "Approuvé"
-        ? "Le vendeur a été approuvé."
-        : "La demande vendeur a été refusée.",
-    );
+    const timer = setTimeout(() => {
+      getAdminUsers({ role: ROLE_FILTERS[roleFilter], q: search })
+        .then((result) => setUsers(result.items))
+        .catch(() => setUsers([]));
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [section, roleFilter, search]);
+
+  useEffect(() => {
+    if (section !== "commandes") return;
+
+    getAdminOrders({ status: ORDER_STATUS_FILTERS[orderFilter] })
+      .then((result) => setOrders(result.items))
+      .catch(() => setOrders([]));
+  }, [section, orderFilter]);
+
+  async function advanceOrder(order) {
+    const action = NEXT_ORDER_ACTIONS[order.statusCode];
+    if (!action) return;
+
+    try {
+      const updated = await updateAdminOrderStatus(order.id, action.status);
+      setOrders((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(`Commande n°${updated.id} : ${updated.status}.`);
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
   }
 
-  function toggleUserStatus(id) {
-    setUsers((currentUsers) =>
-      currentUsers.map((user) =>
-        user.id === id
-          ? {
-              ...user,
-              status: user.status === "Suspendu" ? "Actif" : "Suspendu",
-            }
-          : user,
-      ),
-    );
+  async function updateVendorStatus(id, status) {
+    try {
+      if (status === "Approuvé") {
+        await approveSellerRequest(id);
+      } else {
+        await rejectSellerRequest(id);
+      }
+
+      setVendors((await getSellerRequests()).map(toVendorRow));
+
+      success(
+        status === "Approuvé"
+          ? "Le vendeur a été approuvé."
+          : "La demande vendeur a été refusée.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
+
+  async function updateReviewApproval(id, approved) {
+    try {
+      const updated = await setReviewApproval(id, approved);
+      setReviews((current) =>
+        current.map((review) => (review.id === updated.id ? updated : review)),
+      );
+      success(approved ? "L'avis est publié." : "L'avis est masqué.");
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
+
+  async function toggleUserStatus(user) {
+    try {
+      const updated = await setUserActive(user.id, !user.active);
+      setUsers((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(
+        updated.active ? "Le compte est réactivé." : "Le compte est suspendu.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
   }
 
   if (!dashboard) {
@@ -117,16 +206,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
     );
   }
 
-  const filteredUsers = users.filter((user) => {
-    const matchesSearch = `${user.name} ${user.email}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
-
-    const matchesRole =
-      roleFilter === "Tous" || user.role === roleFilter;
-
-    return matchesSearch && matchesRole;
-  });
+  const pendingReviews = reviews.filter((review) => !review.approved);
 
   return (
     <DashboardLayout role="admin" title={sectionTitles[section]}>
@@ -142,6 +222,13 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               </h2>
 
               <div className="mt-7 space-y-4">
+                {vendors.filter((vendor) => vendor.status === "En attente")
+                  .length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucune demande en attente.
+                  </p>
+                )}
+
                 {vendors
                   .filter((vendor) => vendor.status === "En attente")
                   .map((vendor) => (
@@ -154,7 +241,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                           {vendor.shop}
                         </p>
                         <p className="mt-1 text-xs text-[#6B6B6B]">
-                          {vendor.owner} · {vendor.city}
+                          {vendor.owner} · {vendor.email || "—"}
                         </p>
                       </div>
 
@@ -174,22 +261,28 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
 
             <section className="border border-black bg-white p-7">
               <p className="eyebrow">Modération</p>
-              <h2 className="mt-2 font-serif text-4xl">Avis signalés</h2>
+              <h2 className="mt-2 font-serif text-4xl">Avis à modérer</h2>
 
               <div className="mt-7 space-y-4">
-                {dashboard.flaggedReviews.map((review) => (
+                {pendingReviews.length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucun avis en attente.
+                  </p>
+                )}
+
+                {pendingReviews.slice(0, 3).map((review) => (
                   <div
                     key={review.id}
                     className="border-b border-neutral-200 pb-4"
                   >
                     <div className="flex justify-between gap-4">
                       <p className="text-sm font-semibold">
-                        {review.product}
+                        {review.author} · {review.rating}/5
                       </p>
                       <ShieldAlert size={18} className="text-[#B3261E]" />
                     </div>
                     <p className="mt-2 text-xs text-[#6B6B6B]">
-                      {review.reason}
+                      {review.comment}
                     </p>
                   </div>
                 ))}
@@ -223,6 +316,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                 <option>Tous</option>
                 <option>Client</option>
                 <option>Vendeur</option>
+                <option>Administrateur</option>
               </select>
             </div>
           </div>
@@ -239,7 +333,15 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               </thead>
 
               <tbody>
-                {filteredUsers.map((user) => (
+                {users.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="p-5 text-sm text-[#6B6B6B]">
+                      Aucun utilisateur trouvé.
+                    </td>
+                  </tr>
+                )}
+
+                {users.map((user) => (
                   <tr
                     key={user.id}
                     className="border-b border-neutral-200"
@@ -253,15 +355,15 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                     <td className="p-5">{user.role}</td>
                     <td className="p-5">{user.status}</td>
                     <td className="p-5">
-                      <button
-                        type="button"
-                        onClick={() => toggleUserStatus(user.id)}
-                        className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
-                      >
-                        {user.status === "Suspendu"
-                          ? "Réactiver"
-                          : "Suspendre"}
-                      </button>
+                      {user.roleCode !== "ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleUserStatus(user)}
+                          className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                        >
+                          {user.active ? "Suspendre" : "Réactiver"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -278,18 +380,26 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               <tr>
                 <th className="p-5">Boutique</th>
                 <th className="p-5">Propriétaire</th>
-                <th className="p-5">Ville</th>
+                <th className="p-5">Contact</th>
                 <th className="p-5">Statut</th>
                 <th className="p-5">Actions</th>
               </tr>
             </thead>
 
             <tbody>
+              {vendors.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-5 text-sm text-[#6B6B6B]">
+                    Aucune demande de boutique pour le moment.
+                  </td>
+                </tr>
+              )}
+
               {vendors.map((vendor) => (
                 <tr key={vendor.id} className="border-b border-neutral-200">
                   <td className="p-5 font-semibold">{vendor.shop}</td>
                   <td className="p-5">{vendor.owner}</td>
-                  <td className="p-5">{vendor.city}</td>
+                  <td className="p-5">{vendor.email || "—"}</td>
                   <td className="p-5">{vendor.status}</td>
                   <td className="p-5">
                     {vendor.status === "En attente" && (
@@ -362,28 +472,95 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       )}
 
       {section === "commandes" && (
-        <div className="overflow-x-auto border border-black bg-white">
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
-              <tr>
-                <th className="p-5">Commande</th>
-                <th className="p-5">Client</th>
-                <th className="p-5">Statut</th>
-                <th className="p-5">Total</th>
-              </tr>
-            </thead>
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Ventes</p>
+              <h2 className="mt-2 font-serif text-4xl">Commandes</h2>
+            </div>
 
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id} className="border-b border-neutral-200">
-                  <td className="p-5 font-semibold">{order.id}</td>
-                  <td className="p-5">{order.customerName}</td>
-                  <td className="p-5">{order.status}</td>
-                  <td className="p-5">{formatPrice(order.total)}</td>
-                </tr>
+            <select
+              value={orderFilter}
+              onChange={(event) => setOrderFilter(event.target.value)}
+              className="border border-black px-3 py-3 text-sm"
+            >
+              {Object.keys(ORDER_STATUS_FILTERS).map((label) => (
+                <option key={label}>{label}</option>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </div>
+
+          <div className="mt-8 overflow-x-auto border border-black bg-white">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+                <tr>
+                  <th className="p-5">Commande</th>
+                  <th className="p-5">Client</th>
+                  <th className="p-5">Date</th>
+                  <th className="p-5">Statut</th>
+                  <th className="p-5">Total</th>
+                  <th className="p-5">Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {orders.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-5 text-sm text-[#6B6B6B]">
+                      Aucune commande pour ce filtre.
+                    </td>
+                  </tr>
+                )}
+
+                {orders.map((order) => {
+                  const action = NEXT_ORDER_ACTIONS[order.statusCode];
+
+                  return (
+                    <tr key={order.id} className="border-b border-neutral-200">
+                      <td className="p-5 font-semibold">
+                        n°{order.id}
+                        <span className="mt-1 block text-xs font-normal text-[#6B6B6B]">
+                          {order.itemsCount} article(s)
+                        </span>
+                      </td>
+                      <td className="p-5">
+                        <p>{order.customerName}</p>
+                        <p className="mt-1 text-xs text-[#6B6B6B]">
+                          {order.customerEmail}
+                          {order.guest ? " · visiteur" : ""}
+                        </p>
+                      </td>
+                      <td className="p-5">
+                        {order.date
+                          ? new Date(order.date).toLocaleDateString("fr-FR")
+                          : "—"}
+                      </td>
+                      <td className="p-5">{order.status}</td>
+                      <td className="p-5">
+                        {formatPrice(order.total)}
+                        {order.couponCode && (
+                          <span className="mt-1 block text-xs text-[#8B6B3E]">
+                            Code {order.couponCode}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-5">
+                        {action && (
+                          <button
+                            type="button"
+                            onClick={() => advanceOrder(order)}
+                            className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                          >
+                            {action.label}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -506,34 +683,60 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
 
       {section === "avis" && (
         <div className="space-y-4">
-          {dashboard.flaggedReviews.map((review) => (
+          {reviews.length === 0 && (
+            <p className="text-sm text-[#6B6B6B]">Aucun avis pour le moment.</p>
+          )}
+
+          {reviews.map((review) => (
             <article
               key={review.id}
               className="border border-black bg-white p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="font-semibold">{review.product}</p>
-                  <p className="mt-1 text-xs text-[#6B6B6B]">
-                    {review.author}
+                  <p className="font-semibold">
+                    {review.author} · {review.rating}/5
                   </p>
+                  <Link
+                    to={`/produit/${review.productId}`}
+                    className="mt-1 block text-xs text-[#6B6B6B] underline"
+                  >
+                    Voir le produit n°{review.productId}
+                  </Link>
                 </div>
 
-                <span className="border border-[#B3261E] px-3 py-2 text-xs text-[#B3261E]">
-                  {review.reason}
+                <span
+                  className={`border px-3 py-2 text-xs ${
+                    review.approved
+                      ? "border-black"
+                      : "border-[#B3261E] text-[#B3261E]"
+                  }`}
+                >
+                  {review.status}
                 </span>
               </div>
 
+              <p className="mt-4 text-sm">{review.comment}</p>
+
               <div className="mt-6 flex gap-3">
-                <button type="button" className="luxury-button">
-                  Conserver
-                </button>
-                <button
-                  type="button"
-                  className="luxury-button luxury-button--secondary"
-                >
-                  Supprimer
-                </button>
+                {!review.approved && (
+                  <button
+                    type="button"
+                    onClick={() => updateReviewApproval(review.id, true)}
+                    className="luxury-button"
+                  >
+                    Publier
+                  </button>
+                )}
+                {review.approved && (
+                  <button
+                    type="button"
+                    onClick={() => updateReviewApproval(review.id, false)}
+                    className="luxury-button luxury-button--secondary"
+                  >
+                    Masquer
+                  </button>
+                )}
               </div>
             </article>
           ))}

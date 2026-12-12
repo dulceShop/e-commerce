@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronLeft, LockKeyhole } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { addAddress, formatAddress, getMyAddresses } from "../api/addressApi";
-import { createOrder, payOrder } from "../api/orderApi";
+import {
+  createGuestOrder,
+  createOrder,
+  payGuestOrder,
+  payOrder,
+} from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
@@ -10,6 +15,10 @@ import { formatPrice } from "../utils/format";
 const steps = ["Adresse", "Livraison", "Paiement", "Confirmation"];
 
 export default function CheckoutPage() {
+  const location = useLocation();
+  const couponCode = location.state?.couponCode || "";
+  const initialDiscount = Number(location.state?.discount || 0);
+
   const [step, setStep] = useState(0);
   const [order, setOrder] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -20,6 +29,7 @@ export default function CheckoutPage() {
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
+    email: "",
     address: "",
     city: "",
     postalCode: "",
@@ -30,14 +40,24 @@ export default function CheckoutPage() {
 
   const { user } = useAuth();
   const { items, subtotal, clearCart } = useCart();
+  // Un visiteur (ou un compte non client) commande sans panier serveur.
+  const isGuestCheckout = !user || user.role !== "client";
 
   useEffect(() => {
     if (user) {
       setForm((current) => ({
         ...current,
         firstName: current.firstName || user.firstName || "",
-        lastName: current.lastName || user.lastName || ""
+        lastName: current.lastName || user.lastName || "",
+        email: current.email || user.email || ""
       }));
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || user.role !== "client") {
+      setSavedAddresses([]);
+      return;
     }
 
     getMyAddresses().then(setSavedAddresses).catch(() => setSavedAddresses([]));
@@ -62,12 +82,33 @@ export default function CheckoutPage() {
   }
 
   function nextStep() {
-    if (
-      step === 0 &&
-      (!form.firstName || !form.lastName || !form.address || !form.city || !form.postalCode || !form.country)
-    ) {
-      setMessage("Veuillez remplir tous les champs de l'adresse.");
-      return;
+    if (step === 0) {
+      const required = [
+        form.firstName,
+        form.lastName,
+        form.address,
+        form.city,
+        form.postalCode,
+        form.country
+      ];
+
+      if (isGuestCheckout) {
+        required.push(form.email);
+      }
+
+      if (required.some((value) => !String(value).trim())) {
+        setMessage(
+          isGuestCheckout
+            ? "Veuillez remplir tous les champs, y compris votre e-mail."
+            : "Veuillez remplir tous les champs de l'adresse."
+        );
+        return;
+      }
+
+      if (isGuestCheckout && !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+        setMessage("Veuillez saisir une adresse e-mail valide.");
+        return;
+      }
     }
 
     setMessage("");
@@ -83,8 +124,6 @@ export default function CheckoutPage() {
 
       // La commande n'est créée qu'une fois : en cas de paiement refusé, on réessaie sur la même.
       if (!currentOrder) {
-        setSummary({ items, total: subtotal });
-
         const shippingAddress =
           `${form.firstName} ${form.lastName}, ` +
           formatAddress({
@@ -94,11 +133,29 @@ export default function CheckoutPage() {
             country: form.country
           });
 
-        currentOrder = await createOrder(shippingAddress);
+        if (isGuestCheckout) {
+          currentOrder = await createGuestOrder({
+            shippingAddress,
+            contactName: `${form.firstName} ${form.lastName}`.trim(),
+            contactEmail: form.email.trim(),
+            couponCode: couponCode || undefined,
+            items: items.map((item) => ({
+              productId: Number(item.product.id),
+              quantity: item.quantity
+            }))
+          });
+        } else {
+          currentOrder = await createOrder(shippingAddress, {
+            couponCode: couponCode || undefined
+          });
+        }
+
         setOrder(currentOrder);
+        setSummary({ items, total: currentOrder.total });
+
         await clearCart();
 
-        if (saveAddress) {
+        if (saveAddress && !isGuestCheckout) {
           addAddress({
             street: form.address,
             city: form.city,
@@ -108,10 +165,13 @@ export default function CheckoutPage() {
         }
       }
 
-      const payment = await payOrder(currentOrder.id, {
+      const paymentOptions = {
         method: form.paymentMethod,
         simulateFailure: form.simulateFailure
-      });
+      };
+      const payment = isGuestCheckout
+        ? await payGuestOrder(currentOrder.id, paymentOptions)
+        : await payOrder(currentOrder.id, paymentOptions);
 
       if (payment.isSuccessful) {
         setStep(3);
@@ -128,7 +188,8 @@ export default function CheckoutPage() {
   }
 
   const displayedItems = summary?.items ?? items;
-  const displayedTotal = summary?.total ?? subtotal;
+  const displayedTotal =
+    summary?.total ?? Math.max(0, subtotal - initialDiscount);
 
   if (items.length === 0 && !order) {
     return (
@@ -175,9 +236,15 @@ export default function CheckoutPage() {
           <p className="mt-4 text-sm leading-7 text-[#6B6B6B]">
             Votre commande n°<strong>{order.id}</strong> est payée et confirmée.
           </p>
-          <Link to="/compte" className="luxury-button mt-8">
-            Voir mes commandes
-          </Link>
+          {isGuestCheckout ? (
+            <Link to="/" className="luxury-button mt-8">
+              Retour à la boutique
+            </Link>
+          ) : (
+            <Link to="/compte" className="luxury-button mt-8">
+              Voir mes commandes
+            </Link>
+          )}
         </div>
       ) : (
         <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_320px]">
@@ -185,7 +252,7 @@ export default function CheckoutPage() {
             {step === 0 && (
               <div className="max-w-xl space-y-6">
                 <h2 className="editorial-title text-4xl">Adresse de livraison</h2>
-                {savedAddresses.length > 0 && (
+                {!isGuestCheckout && savedAddresses.length > 0 && (
                   <select
                     className="luxury-input"
                     defaultValue=""
@@ -204,16 +271,31 @@ export default function CheckoutPage() {
                   <input className="luxury-input" placeholder="Prénom" value={form.firstName} onChange={(e) => updateField("firstName", e.target.value)} />
                   <input className="luxury-input" placeholder="Nom" value={form.lastName} onChange={(e) => updateField("lastName", e.target.value)} />
                 </div>
+                {isGuestCheckout && (
+                  <input
+                    className="luxury-input"
+                    type="email"
+                    placeholder="Adresse e-mail"
+                    value={form.email}
+                    onChange={(e) => updateField("email", e.target.value)}
+                  />
+                )}
                 <input className="luxury-input" placeholder="Adresse" value={form.address} onChange={(e) => updateField("address", e.target.value)} />
                 <div className="grid gap-6 sm:grid-cols-2">
                   <input className="luxury-input" placeholder="Code postal" value={form.postalCode} onChange={(e) => updateField("postalCode", e.target.value)} />
                   <input className="luxury-input" placeholder="Ville" value={form.city} onChange={(e) => updateField("city", e.target.value)} />
                 </div>
                 <input className="luxury-input" placeholder="Pays" value={form.country} onChange={(e) => updateField("country", e.target.value)} />
-                <label className="flex items-center gap-3 text-sm">
-                  <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
-                  Enregistrer cette adresse dans mon compte
-                </label>
+                {isGuestCheckout ? (
+                  <p className="text-xs text-[#6B6B6B]">
+                    Vous commandez sans compte : votre commande reste accessible sur cet appareil pour le paiement ou l&apos;annulation.
+                  </p>
+                ) : (
+                  <label className="flex items-center gap-3 text-sm">
+                    <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                    Enregistrer cette adresse dans mon compte
+                  </label>
+                )}
               </div>
             )}
 
@@ -292,6 +374,14 @@ export default function CheckoutPage() {
                 </div>
               ))}
             </div>
+
+            {initialDiscount > 0 && (
+              <div className="mt-5 flex justify-between text-sm text-[#8B6B3E]">
+                <span>Réduction{couponCode ? ` (${couponCode})` : ""}</span>
+                <span>- {formatPrice(initialDiscount)}</span>
+              </div>
+            )}
+
             <div className="mt-6 flex justify-between border-t border-black pt-5 font-semibold">
               <span>Total</span>
               <span>{formatPrice(displayedTotal)}</span>

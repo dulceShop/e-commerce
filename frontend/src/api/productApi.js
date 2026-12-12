@@ -1,7 +1,41 @@
-import { apiRequest } from "./http";
-import { createId, delay, readStorage, writeStorage } from "./mockApi";
+import { apiRequest, apiUpload, mediaUrl } from "./http";
 
-const CUSTOM_PRODUCTS_KEY = "dulceshop_custom_products";
+// Couleur nommée -> pastille affichée sur la fiche produit.
+const COLOR_HEX = {
+  noir: "#111111",
+  black: "#111111",
+  blanc: "#F7F7F2",
+  white: "#F7F7F2",
+  beige: "#D8C3A5",
+  camel: "#C19A6B",
+  marron: "#6B4F3A",
+  brown: "#6B4F3A",
+  gris: "#8A8A8A",
+  grey: "#8A8A8A",
+  gray: "#8A8A8A",
+  bleu: "#2F4F6F",
+  blue: "#2F4F6F",
+  rouge: "#A63A3A",
+  red: "#A63A3A",
+  vert: "#4F6F52",
+  green: "#4F6F52",
+  rose: "#D9A5A5",
+  pink: "#D9A5A5",
+  or: "#B79255",
+  gold: "#B79255",
+  argent: "#B9BCC0",
+  silver: "#B9BCC0",
+  bordeaux: "#5E2B33",
+};
+
+function colorToFrontend(value) {
+  if (value && typeof value === "object") {
+    return { name: value.name, hex: value.hex || COLOR_HEX[value.name?.toLowerCase()] || "#8A8A8A" };
+  }
+
+  const name = String(value ?? "").trim();
+  return { name, hex: COLOR_HEX[name.toLowerCase()] || "#8A8A8A" };
+}
 
 // Tri de l'interface -> paramètre `sort` du backend (vide = plus récents d'abord).
 const SORT_MAP = {
@@ -28,17 +62,18 @@ export function toFrontendProduct(product) {
     longDescription: product.description || "",
     price: Number(product.price),
     stock: product.stockQuantity,
-    active: true,
+    lowStockThreshold: product.lowStockThreshold ?? 5,
+    active: product.active ?? true,
     featured: false,
     categories: product.categoryName ? [slugify(product.categoryName)] : [],
     categoryName: product.categoryName || "",
+    categoryId: product.categoryId ?? null,
     sellerName: product.sellerName || "",
-    image: product.mainImageUrl || "",
+    image: mediaUrl(product.mainImageUrl || ""),
     secondaryImage: null,
-    // Pas encore gérés par le backend :
-    material: "",
-    colors: [],
-    sizes: [],
+    material: product.material || "",
+    colors: (product.colors ?? []).map(colorToFrontend),
+    sizes: product.sizes ?? [],
     createdAt: product.createdAt,
   };
 }
@@ -136,31 +171,126 @@ export async function getProductSuggestions(query) {
   return response.items;
 }
 
-// TODO (espace vendeur) : encore une maquette, à brancher sur /api/seller/products.
-export async function createSellerProduct(payload) {
-  const products = readStorage(CUSTOM_PRODUCTS_KEY, []);
+// --- Espace vendeur -------------------------------------------------------
 
-  const newProduct = {
-    id: createId("product"),
-    name: payload.name,
-    reference: `ME-NEW-${Date.now().toString().slice(-5)}`,
-    price: Number(payload.price),
-    categories: [payload.category],
-    description: payload.description,
-    longDescription: payload.description,
-    material: payload.material || "Matière à préciser",
-    colors: [{ name: payload.color || "Noir", hex: payload.colorHex || "#111111" }],
-    sizes: payload.sizes?.length ? payload.sizes : ["Unique"],
-    stock: Number(payload.stock),
-    active: true,
-    featured: false,
-    sellerName: payload.sellerName || "Atelier partenaire",
-    image: payload.imagePreview || "/media/product-1.jpg",
-    secondaryImage: payload.imagePreview || "/media/product-1.jpg",
-    createdAt: new Date().toISOString(),
+// Le vendeur saisit une catégorie par son slug : on retrouve son identifiant.
+async function resolveCategoryId(categoryId, categorySlug) {
+  if (categoryId !== undefined && categoryId !== null && categoryId !== "") {
+    return Number(categoryId);
+  }
+
+  if (!categorySlug) {
+    return null;
+  }
+
+  const categories = await getCategories();
+  const match = categories.find(
+    (item) => item.slug === categorySlug || String(item.id) === String(categorySlug),
+  );
+
+  return match ? match.id : null;
+}
+
+export async function uploadSellerImage(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiUpload("/api/seller/uploads", formData);
+}
+
+export async function getSellerProducts({ page = 1, pageSize = 50 } = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page - 1));
+  params.set("size", String(Math.min(pageSize, 50)));
+
+  const response = await apiRequest(`/api/seller/products?${params}`);
+
+  return {
+    items: response.content.map(toFrontendProduct),
+    total: response.totalElements,
+    page,
+    hasMore: response.page + 1 < response.totalPages,
   };
+}
 
-  writeStorage(CUSTOM_PRODUCTS_KEY, [newProduct, ...products]);
+function productBody(payload) {
+  return {
+    name: payload.name,
+    description: payload.description || "",
+    price: Number(payload.price),
+    stockQuantity: Number(payload.stock),
+    categoryId: payload.categoryId ?? null,
+    active: payload.active ?? true,
+    material: payload.material || null,
+    colors: payload.colors ?? [],
+    sizes: payload.sizes ?? [],
+    ...(payload.lowStockThreshold != null
+      ? { lowStockThreshold: Number(payload.lowStockThreshold) }
+      : {}),
+  };
+}
 
-  return delay(newProduct);
+export async function createSellerProduct(payload) {
+  const categoryId = await resolveCategoryId(payload.categoryId, payload.category);
+
+  let imagePath = "";
+  if (payload.imageFile) {
+    const uploaded = await uploadSellerImage(payload.imageFile);
+    imagePath = uploaded.url;
+  }
+
+  const created = await apiRequest("/api/seller/products", {
+    method: "POST",
+    body: productBody({ ...payload, categoryId }),
+  });
+
+  if (imagePath) {
+    await apiRequest(`/api/seller/products/${created.id}/images`, {
+      method: "POST",
+      body: { url: imagePath, main: true },
+    });
+  }
+
+  return {
+    ...toFrontendProduct(created),
+    image: mediaUrl(imagePath || created.mainImageUrl || ""),
+  };
+}
+
+export async function updateSellerProduct(id, payload) {
+  const categoryId = await resolveCategoryId(payload.categoryId, payload.category);
+
+  const updated = await apiRequest(`/api/seller/products/${id}`, {
+    method: "PUT",
+    body: productBody({ ...payload, categoryId }),
+  });
+
+  // Nouvelle image facultative : elle remplace l'image principale affichée.
+  if (payload.imageFile) {
+    const uploaded = await uploadSellerImage(payload.imageFile);
+    await apiRequest(`/api/seller/products/${id}/images`, {
+      method: "POST",
+      body: { url: uploaded.url, main: true },
+    });
+
+    return { ...toFrontendProduct(updated), image: mediaUrl(uploaded.url) };
+  }
+
+  return toFrontendProduct(updated);
+}
+
+export async function updateSellerProductStock(id, stockQuantity) {
+  return toFrontendProduct(
+    await apiRequest(`/api/seller/products/${id}/stock`, {
+      method: "PATCH",
+      body: { stockQuantity: Number(stockQuantity) },
+    }),
+  );
+}
+
+export async function deactivateSellerProduct(id) {
+  await apiRequest(`/api/seller/products/${id}`, { method: "DELETE" });
+}
+
+export function getSellerProductImages(productId) {
+  return apiRequest(`/api/seller/products/${productId}/images`);
 }
