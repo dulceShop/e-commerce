@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import DashboardLayout from "../layouts/DashboardLayout";
+import { ROLE_FILTERS, getAdminUsers, setUserActive } from "../api/adminUserApi";
 import { getAdminDashboard } from "../api/dashboardApi";
 import { getErrorMessage } from "../api/http";
 import { getSellerOrders } from "../api/orderApi";
@@ -91,10 +92,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const { success, error } = useToast();
 
   useEffect(() => {
-    getAdminDashboard().then((result) => {
-      setDashboard(result);
-      setUsers(result.users);
-    });
+    getAdminDashboard().then(setDashboard);
 
     getSellerRequests()
       .then((requests) => setVendors(requests.map(toVendorRow)))
@@ -110,6 +108,20 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       .then((result) => setReviews(result.items))
       .catch(() => setReviews([]));
   }, []);
+
+  // Recherche et filtre exécutés côté serveur, avec une courte attente
+  // pour ne pas interroger l'API à chaque lettre tapée.
+  useEffect(() => {
+    if (section !== "utilisateurs") return undefined;
+
+    const timer = setTimeout(() => {
+      getAdminUsers({ role: ROLE_FILTERS[roleFilter], q: search })
+        .then((result) => setUsers(result.items))
+        .catch(() => setUsers([]));
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [section, roleFilter, search]);
 
   async function updateVendorStatus(id, status) {
     try {
@@ -143,17 +155,18 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
     }
   }
 
-  function toggleUserStatus(id) {
-    setUsers((currentUsers) =>
-      currentUsers.map((user) =>
-        user.id === id
-          ? {
-              ...user,
-              status: user.status === "Suspendu" ? "Actif" : "Suspendu",
-            }
-          : user,
-      ),
-    );
+  async function toggleUserStatus(user) {
+    try {
+      const updated = await setUserActive(user.id, !user.active);
+      setUsers((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(
+        updated.active ? "Le compte est réactivé." : "Le compte est suspendu.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
   }
 
   if (!dashboard) {
@@ -167,17 +180,6 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   }
 
   const pendingReviews = reviews.filter((review) => !review.approved);
-
-  const filteredUsers = users.filter((user) => {
-    const matchesSearch = `${user.name} ${user.email}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
-
-    const matchesRole =
-      roleFilter === "Tous" || user.role === roleFilter;
-
-    return matchesSearch && matchesRole;
-  });
 
   return (
     <DashboardLayout role="admin" title={sectionTitles[section]}>
@@ -287,6 +289,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                 <option>Tous</option>
                 <option>Client</option>
                 <option>Vendeur</option>
+                <option>Administrateur</option>
               </select>
             </div>
           </div>
@@ -303,7 +306,15 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               </thead>
 
               <tbody>
-                {filteredUsers.map((user) => (
+                {users.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="p-5 text-sm text-[#6B6B6B]">
+                      Aucun utilisateur trouvé.
+                    </td>
+                  </tr>
+                )}
+
+                {users.map((user) => (
                   <tr
                     key={user.id}
                     className="border-b border-neutral-200"
@@ -317,15 +328,15 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                     <td className="p-5">{user.role}</td>
                     <td className="p-5">{user.status}</td>
                     <td className="p-5">
-                      <button
-                        type="button"
-                        onClick={() => toggleUserStatus(user.id)}
-                        className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
-                      >
-                        {user.status === "Suspendu"
-                          ? "Réactiver"
-                          : "Suspendre"}
-                      </button>
+                      {user.roleCode !== "ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleUserStatus(user)}
+                          className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                        >
+                          {user.active ? "Suspendre" : "Réactiver"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
