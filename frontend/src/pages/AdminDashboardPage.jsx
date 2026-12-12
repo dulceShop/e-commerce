@@ -9,10 +9,15 @@ import {
   X,
 } from "lucide-react";
 import DashboardLayout from "../layouts/DashboardLayout";
+import {
+  NEXT_ORDER_ACTIONS,
+  ORDER_STATUS_FILTERS,
+  getAdminOrders,
+  updateAdminOrderStatus,
+} from "../api/adminOrderApi";
 import { ROLE_FILTERS, getAdminUsers, setUserActive } from "../api/adminUserApi";
 import { getAdminDashboard } from "../api/dashboardApi";
 import { getErrorMessage } from "../api/http";
-import { getSellerOrders } from "../api/orderApi";
 import { getProducts } from "../api/productApi";
 import { getAdminReviews, setReviewApproval } from "../api/reviewApi";
 import {
@@ -85,6 +90,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [orderFilter, setOrderFilter] = useState("Toutes");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous");
   const [heroActive, setHeroActive] = useState(true);
@@ -101,8 +107,6 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
     getProducts({ pageSize: 50 }).then((result) =>
       setProducts(result.items),
     );
-
-    getSellerOrders().then(setOrders);
 
     getAdminReviews()
       .then((result) => setReviews(result.items))
@@ -122,6 +126,29 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
 
     return () => clearTimeout(timer);
   }, [section, roleFilter, search]);
+
+  useEffect(() => {
+    if (section !== "commandes") return;
+
+    getAdminOrders({ status: ORDER_STATUS_FILTERS[orderFilter] })
+      .then((result) => setOrders(result.items))
+      .catch(() => setOrders([]));
+  }, [section, orderFilter]);
+
+  async function advanceOrder(order) {
+    const action = NEXT_ORDER_ACTIONS[order.statusCode];
+    if (!action) return;
+
+    try {
+      const updated = await updateAdminOrderStatus(order.id, action.status);
+      setOrders((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(`Commande n°${updated.id} : ${updated.status}.`);
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
 
   async function updateVendorStatus(id, status) {
     try {
@@ -445,28 +472,95 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       )}
 
       {section === "commandes" && (
-        <div className="overflow-x-auto border border-black bg-white">
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
-              <tr>
-                <th className="p-5">Commande</th>
-                <th className="p-5">Client</th>
-                <th className="p-5">Statut</th>
-                <th className="p-5">Total</th>
-              </tr>
-            </thead>
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Ventes</p>
+              <h2 className="mt-2 font-serif text-4xl">Commandes</h2>
+            </div>
 
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id} className="border-b border-neutral-200">
-                  <td className="p-5 font-semibold">{order.id}</td>
-                  <td className="p-5">{order.customerName}</td>
-                  <td className="p-5">{order.status}</td>
-                  <td className="p-5">{formatPrice(order.total)}</td>
-                </tr>
+            <select
+              value={orderFilter}
+              onChange={(event) => setOrderFilter(event.target.value)}
+              className="border border-black px-3 py-3 text-sm"
+            >
+              {Object.keys(ORDER_STATUS_FILTERS).map((label) => (
+                <option key={label}>{label}</option>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </div>
+
+          <div className="mt-8 overflow-x-auto border border-black bg-white">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+                <tr>
+                  <th className="p-5">Commande</th>
+                  <th className="p-5">Client</th>
+                  <th className="p-5">Date</th>
+                  <th className="p-5">Statut</th>
+                  <th className="p-5">Total</th>
+                  <th className="p-5">Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {orders.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-5 text-sm text-[#6B6B6B]">
+                      Aucune commande pour ce filtre.
+                    </td>
+                  </tr>
+                )}
+
+                {orders.map((order) => {
+                  const action = NEXT_ORDER_ACTIONS[order.statusCode];
+
+                  return (
+                    <tr key={order.id} className="border-b border-neutral-200">
+                      <td className="p-5 font-semibold">
+                        n°{order.id}
+                        <span className="mt-1 block text-xs font-normal text-[#6B6B6B]">
+                          {order.itemsCount} article(s)
+                        </span>
+                      </td>
+                      <td className="p-5">
+                        <p>{order.customerName}</p>
+                        <p className="mt-1 text-xs text-[#6B6B6B]">
+                          {order.customerEmail}
+                          {order.guest ? " · visiteur" : ""}
+                        </p>
+                      </td>
+                      <td className="p-5">
+                        {order.date
+                          ? new Date(order.date).toLocaleDateString("fr-FR")
+                          : "—"}
+                      </td>
+                      <td className="p-5">{order.status}</td>
+                      <td className="p-5">
+                        {formatPrice(order.total)}
+                        {order.couponCode && (
+                          <span className="mt-1 block text-xs text-[#8B6B3E]">
+                            Code {order.couponCode}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-5">
+                        {action && (
+                          <button
+                            type="button"
+                            onClick={() => advanceOrder(order)}
+                            className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                          >
+                            {action.label}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
