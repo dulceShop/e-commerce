@@ -22,6 +22,30 @@ export async function getProductReviews(productId, { page = 0, size = 12 } = {})
   };
 }
 
+// Avis reçus par le vendeur connecté, tous produits confondus (paginé).
+export function toFrontendSellerReview(review) {
+  return {
+    id: String(review.id),
+    author: review.authorName,
+    product: review.productName,
+    rating: review.rating,
+    comment: review.comment,
+    status: review.approved ? "Publié" : "En attente",
+    date: review.createdAt,
+  };
+}
+
+export async function getMySellerReviews({ page = 0, size = 12 } = {}) {
+  const response = await apiRequest(`/api/seller/reviews?page=${page}&size=${size}`);
+
+  return {
+    items: response.content.map(toFrontendSellerReview),
+    total: response.totalElements,
+    page: response.page,
+    hasMore: response.page + 1 < response.totalPages,
+  };
+}
+
 // Un client laisse un avis ; il reste invisible tant qu'un administrateur ne l'a pas approuvé.
 export async function createReview(productId, { rating, comment }) {
   try {

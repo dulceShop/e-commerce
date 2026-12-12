@@ -4,6 +4,7 @@ import com.dulceshop.backend.dto.CreateOrderRequest;
 import com.dulceshop.backend.dto.OrderResponse;
 import com.dulceshop.backend.entity.Cart;
 import com.dulceshop.backend.entity.CartItem;
+import com.dulceshop.backend.entity.Coupon;
 import com.dulceshop.backend.entity.CustomerOrder;
 import com.dulceshop.backend.entity.OrderStatus;
 import com.dulceshop.backend.entity.Product;
@@ -40,7 +41,7 @@ class OrderServiceTest {
 
     private static final String EMAIL = "client@example.com";
     private static final CreateOrderRequest REQUEST =
-            new CreateOrderRequest("  12 rue des Fleurs, Oujda  ");
+            new CreateOrderRequest("  12 rue des Fleurs, Oujda  ", null);
 
     @Mock
     private OrderRepository orderRepository;
@@ -56,6 +57,9 @@ class OrderServiceTest {
 
     @Mock
     private StockAlertService stockAlertService;
+
+    @Mock
+    private CouponService couponService;
 
     @InjectMocks
     private OrderService orderService;
@@ -115,6 +119,45 @@ class OrderServiceTest {
         assertTrue(cart.getItems().isEmpty());
         verify(stockAlertService).checkStock(product);
         verify(cartRepository).save(cart);
+    }
+
+    @Test
+    void create_appliesCoupon_andReducesTheTotal() {
+        customerWithCart();
+        addToCart(2);
+        Coupon coupon = new Coupon();
+        coupon.setCode("DULCE10");
+        coupon.setDiscountPercent(10);
+        when(productRepository.findAllByIdForUpdate(List.of(6L)))
+                .thenReturn(List.of(product));
+        when(couponService.findUsable("DULCE10")).thenReturn(coupon);
+        when(couponService.discountFor(coupon, new BigDecimal("40.00")))
+                .thenReturn(new BigDecimal("4.00"));
+        when(orderRepository.save(any(CustomerOrder.class)))
+                .thenAnswer(i -> i.getArgument(0));
+
+        OrderResponse response = orderService.create(
+                EMAIL, new CreateOrderRequest("12 rue des Fleurs, Oujda", " DULCE10 "));
+
+        assertEquals(new BigDecimal("36.00"), response.totalAmount());
+        assertEquals(new BigDecimal("4.00"), response.discountAmount());
+        assertEquals("DULCE10", response.couponCode());
+    }
+
+    @Test
+    void create_throwsException_andKeepsStock_whenCouponIsInvalid() {
+        customerWithCart();
+        addToCart(2);
+        when(productRepository.findAllByIdForUpdate(List.of(6L)))
+                .thenReturn(List.of(product));
+        when(couponService.findUsable("FAUX"))
+                .thenThrow(new BadRequestException("Invalid or expired coupon"));
+
+        assertThrows(BadRequestException.class, () -> orderService.create(
+                EMAIL, new CreateOrderRequest("12 rue des Fleurs, Oujda", "FAUX")));
+
+        assertEquals(5, product.getStockQuantity());
+        verify(orderRepository, never()).save(any());
     }
 
     @Test

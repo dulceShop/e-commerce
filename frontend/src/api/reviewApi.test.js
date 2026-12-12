@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setToken } from "./http";
-import { averageRating, createReview, getProductReviews } from "./reviewApi";
+import { averageRating, createReview, getMySellerReviews, getProductReviews } from "./reviewApi";
 
 function jsonResponse(status, body) {
   return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) };
@@ -9,6 +9,7 @@ function jsonResponse(status, body) {
 const backendReview = {
   id: 3,
   productId: 7,
+  productName: "Robe bleue",
   authorName: "Sara",
   rating: 4,
   comment: "Très jolie robe",
@@ -56,5 +57,18 @@ describe("reviewApi", () => {
   test("averageRating calcule la moyenne", () => {
     expect(averageRating([{ rating: 5 }, { rating: 4 }])).toBe(4.5);
     expect(averageRating([])).toBe(0);
+  });
+
+  test("getMySellerReviews pagine les avis du vendeur connecté", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(200, { content: [backendReview], page: 0, size: 12, totalElements: 13, totalPages: 2 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await getMySellerReviews({ page: 0, size: 12 });
+
+    expect(fetchMock.mock.calls[0][0]).toContain("/api/seller/reviews?page=0&size=12");
+    expect(result.items[0]).toMatchObject({ product: "Robe bleue", status: "Publié" });
+    expect(result.hasMore).toBe(true);
   });
 });

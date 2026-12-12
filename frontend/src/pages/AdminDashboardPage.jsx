@@ -9,8 +9,14 @@ import {
 } from "lucide-react";
 import DashboardLayout from "../layouts/DashboardLayout";
 import { getAdminDashboard } from "../api/dashboardApi";
+import { getErrorMessage } from "../api/http";
 import { getSellerOrders } from "../api/orderApi";
 import { getProducts } from "../api/productApi";
+import {
+  approveSellerRequest,
+  getSellerRequests,
+  rejectSellerRequest,
+} from "../api/sellerProfileApi";
 import { useToast } from "../context/ToastContext";
 import { formatPrice } from "../utils/format";
 
@@ -33,6 +39,21 @@ const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
 
 function sanitizeVideoSource(url) {
   return typeof url === "string" && url.startsWith("blob:") ? url : "";
+}
+
+// Demande de boutique du backend -> ligne affichée dans l'administration.
+function toVendorRow(request) {
+  const owner = [request.userFirstName, request.userLastName]
+    .filter(Boolean)
+    .join(" ");
+
+  return {
+    id: request.id,
+    shop: request.shopName,
+    owner: owner || request.userEmail || "—",
+    email: request.userEmail || "",
+    status: request.approved ? "Approuvé" : "En attente",
+  };
 }
 
 
@@ -64,14 +85,17 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [roleFilter, setRoleFilter] = useState("Tous");
   const [heroActive, setHeroActive] = useState(true);
   const [selectedVideoName, setSelectedVideoName] = useState("");
-  const { success } = useToast();
+  const { success, error } = useToast();
 
   useEffect(() => {
     getAdminDashboard().then((result) => {
       setDashboard(result);
       setUsers(result.users);
-      setVendors(result.vendors);
     });
+
+    getSellerRequests()
+      .then((requests) => setVendors(requests.map(toVendorRow)))
+      .catch(() => setVendors([]));
 
     getProducts({ pageSize: 50 }).then((result) =>
       setProducts(result.items),
@@ -80,18 +104,24 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
     getSellerOrders().then(setOrders);
   }, []);
 
-  function updateVendorStatus(id, status) {
-    setVendors((currentVendors) =>
-      currentVendors.map((vendor) =>
-        vendor.id === id ? { ...vendor, status } : vendor,
-      ),
-    );
+  async function updateVendorStatus(id, status) {
+    try {
+      if (status === "Approuvé") {
+        await approveSellerRequest(id);
+      } else {
+        await rejectSellerRequest(id);
+      }
 
-    success(
-      status === "Approuvé"
-        ? "Le vendeur a été approuvé."
-        : "La demande vendeur a été refusée.",
-    );
+      setVendors((await getSellerRequests()).map(toVendorRow));
+
+      success(
+        status === "Approuvé"
+          ? "Le vendeur a été approuvé."
+          : "La demande vendeur a été refusée.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
   }
 
   function toggleUserStatus(id) {
@@ -142,6 +172,13 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               </h2>
 
               <div className="mt-7 space-y-4">
+                {vendors.filter((vendor) => vendor.status === "En attente")
+                  .length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucune demande en attente.
+                  </p>
+                )}
+
                 {vendors
                   .filter((vendor) => vendor.status === "En attente")
                   .map((vendor) => (
@@ -154,7 +191,7 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                           {vendor.shop}
                         </p>
                         <p className="mt-1 text-xs text-[#6B6B6B]">
-                          {vendor.owner} · {vendor.city}
+                          {vendor.owner} · {vendor.email || "—"}
                         </p>
                       </div>
 
@@ -278,18 +315,26 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
               <tr>
                 <th className="p-5">Boutique</th>
                 <th className="p-5">Propriétaire</th>
-                <th className="p-5">Ville</th>
+                <th className="p-5">Contact</th>
                 <th className="p-5">Statut</th>
                 <th className="p-5">Actions</th>
               </tr>
             </thead>
 
             <tbody>
+              {vendors.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-5 text-sm text-[#6B6B6B]">
+                    Aucune demande de boutique pour le moment.
+                  </td>
+                </tr>
+              )}
+
               {vendors.map((vendor) => (
                 <tr key={vendor.id} className="border-b border-neutral-200">
                   <td className="p-5 font-semibold">{vendor.shop}</td>
                   <td className="p-5">{vendor.owner}</td>
-                  <td className="p-5">{vendor.city}</td>
+                  <td className="p-5">{vendor.email || "—"}</td>
                   <td className="p-5">{vendor.status}</td>
                   <td className="p-5">
                     {vendor.status === "En attente" && (

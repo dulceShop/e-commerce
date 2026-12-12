@@ -69,6 +69,19 @@ export default function AccountPage() {
         Bonjour, {user.firstName}
       </h1>
 
+      {user.sellerStatus === "pending" && (
+        <div className="mt-8 border border-[#8B6B3E] bg-[#F5F0E8] p-5">
+          <p className="text-[0.6875rem] font-semibold tracking-[0.15em] uppercase text-[#8B6B3E]">
+            Demande de boutique en attente
+          </p>
+          <p className="mt-3 text-sm leading-6">
+            Votre compte client est actif. La boutique
+            {user.shopName ? ` « ${user.shopName} »` : ""} doit être validée par
+            notre équipe avant l&apos;ouverture de votre espace vendeur.
+          </p>
+        </div>
+      )}
+
       <div className="mt-12 grid gap-10 lg:grid-cols-[260px_1fr]">
         <aside>
           <nav className="border-t border-black">
