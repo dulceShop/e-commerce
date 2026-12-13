@@ -25,6 +25,16 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
     @EntityGraph(attributePaths = {"user"})
     Page<CustomerOrder> findByStatusOrderByCreatedAtDesc(OrderStatus status, Pageable pageable);
 
+    // Chiffre d'affaires : uniquement les commandes effectivement payées.
+    @Query("""
+            select coalesce(sum(o.totalAmount), 0)
+            from CustomerOrder o
+            where o.status in :statuses
+            """)
+    java.math.BigDecimal sumRevenueByStatusIn(
+            @Param("statuses") java.util.Collection<OrderStatus> statuses
+    );
+
     // Commandes contenant au moins un produit du vendeur connecté.
     @EntityGraph(attributePaths = {"items", "items.product", "items.product.seller", "user"})
     @Query("""

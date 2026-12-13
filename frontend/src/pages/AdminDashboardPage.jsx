@@ -1,24 +1,32 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Check,
-  Eye,
-  ShieldAlert,
-  ToggleLeft,
-  ToggleRight,
-  X,
-} from "lucide-react";
+import { Check, ShieldAlert, X } from "lucide-react";
 import DashboardLayout from "../layouts/DashboardLayout";
+import {
+  createAdminCoupon,
+  getAdminCoupons,
+  setCouponActive,
+  updateAdminCoupon,
+} from "../api/adminCouponApi";
 import {
   NEXT_ORDER_ACTIONS,
   ORDER_STATUS_FILTERS,
   getAdminOrders,
   updateAdminOrderStatus,
 } from "../api/adminOrderApi";
+import {
+  getAdminProducts,
+  setProductActive,
+} from "../api/adminProductApi";
 import { ROLE_FILTERS, getAdminUsers, setUserActive } from "../api/adminUserApi";
+import {
+  createCategory,
+  deleteCategory,
+  getAdminCategories,
+  updateCategory,
+} from "../api/categoryApi";
 import { getAdminDashboard } from "../api/dashboardApi";
 import { getErrorMessage } from "../api/http";
-import { getProducts } from "../api/productApi";
 import { getAdminReviews, setReviewApproval } from "../api/reviewApi";
 import {
   approveSellerRequest,
@@ -35,19 +43,9 @@ const sectionTitles = {
   produits: "Produits",
   commandes: "Commandes",
   categories: "Catégories",
-  contenu: "Contenu d'accueil",
+  promos: "Codes promo",
   avis: "Avis signalés",
-  parametres: "Paramètres",
 };
-
-const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
-const MAX_VIDEO_SIZE = 25 * 1024 * 1024;
-
-
-
-function sanitizeVideoSource(url) {
-  return typeof url === "string" && url.startsWith("blob:") ? url : "";
-}
 
 // Demande de boutique du backend -> ligne affichée dans l'administration.
 function toVendorRow(request) {
@@ -90,28 +88,60 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [coupons, setCoupons] = useState([]);
   const [orderFilter, setOrderFilter] = useState("Toutes");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("Tous");
-  const [heroActive, setHeroActive] = useState(true);
-  const [selectedVideoName, setSelectedVideoName] = useState("");
+  const [categoryForm, setCategoryForm] = useState({ id: null, name: "", description: "" });
+  const [couponForm, setCouponForm] = useState({
+    id: null,
+    code: "",
+    discountPercent: 10,
+    expiresAt: "",
+  });
   const { success, error } = useToast();
 
   useEffect(() => {
-    getAdminDashboard().then(setDashboard);
+    getAdminDashboard()
+      .then(setDashboard)
+      .catch((requestError) => {
+        error(getErrorMessage(requestError, "Tableau de bord indisponible."));
+        setDashboard({ metrics: [], bestProducts: [], recentOrders: [] });
+      });
 
     getSellerRequests()
       .then((requests) => setVendors(requests.map(toVendorRow)))
       .catch(() => setVendors([]));
 
-    getProducts({ pageSize: 50 }).then((result) =>
-      setProducts(result.items),
-    );
-
     getAdminReviews()
       .then((result) => setReviews(result.items))
       .catch(() => setReviews([]));
   }, []);
+
+  useEffect(() => {
+    if (section !== "produits") return;
+
+    getAdminProducts({ size: 100 })
+      .then((result) => setProducts(result.items))
+      .catch(() => setProducts([]));
+  }, [section]);
+
+  useEffect(() => {
+    if (section !== "categories") return;
+
+    getAdminCategories()
+      .then(setCategories)
+      .catch(() => setCategories([]));
+  }, [section]);
+
+  useEffect(() => {
+    if (section !== "promos") return;
+
+    getAdminCoupons()
+      .then(setCoupons)
+      .catch(() => setCoupons([]));
+  }, [section]);
 
   // Recherche et filtre exécutés côté serveur, avec une courte attente
   // pour ne pas interroger l'API à chaque lettre tapée.
@@ -190,6 +220,106 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       );
       success(
         updated.active ? "Le compte est réactivé." : "Le compte est suspendu.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
+
+  async function toggleProductStatus(product) {
+    try {
+      const updated = await setProductActive(product.id, !product.active);
+      setProducts((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(
+        updated.active
+          ? "Le produit est remis en ligne."
+          : "Le produit a été désactivé.",
+      );
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Action impossible."));
+    }
+  }
+
+  async function saveCategory(event) {
+    event.preventDefault();
+
+    const payload = {
+      name: categoryForm.name,
+      description: categoryForm.description,
+    };
+
+    try {
+      if (categoryForm.id) {
+        const updated = await updateCategory(categoryForm.id, payload);
+        setCategories((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        success("La catégorie a été modifiée.");
+      } else {
+        const created = await createCategory(payload);
+        setCategories((current) => [created, ...current]);
+        success("La catégorie a été ajoutée.");
+      }
+
+      setCategoryForm({ id: null, name: "", description: "" });
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Enregistrement impossible."));
+    }
+  }
+
+  async function removeCategory(category) {
+    if (!window.confirm(`Supprimer la catégorie « ${category.name} » ?`)) return;
+
+    try {
+      await deleteCategory(category.id);
+      setCategories((current) => current.filter((item) => item.id !== category.id));
+      success("La catégorie a été supprimée.");
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Suppression impossible."));
+    }
+  }
+
+  async function saveCoupon(event) {
+    event.preventDefault();
+
+    const payload = {
+      code: couponForm.code,
+      discountPercent: couponForm.discountPercent,
+      // Le champ date renvoie "YYYY-MM-DD" : on le convertit en date-heure locale.
+      expiresAt: couponForm.expiresAt
+        ? `${couponForm.expiresAt}T23:59:00`
+        : null,
+    };
+
+    try {
+      if (couponForm.id) {
+        const updated = await updateAdminCoupon(couponForm.id, payload);
+        setCoupons((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        success("Le code promo a été modifié.");
+      } else {
+        const created = await createAdminCoupon(payload);
+        setCoupons((current) => [created, ...current]);
+        success("Le code promo a été créé.");
+      }
+
+      setCouponForm({ id: null, code: "", discountPercent: 10, expiresAt: "" });
+    } catch (requestError) {
+      error(getErrorMessage(requestError, "Enregistrement impossible."));
+    }
+  }
+
+  async function toggleCouponStatus(coupon) {
+    try {
+      const updated = await setCouponActive(coupon.id, !coupon.active);
+      setCoupons((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      success(
+        updated.active ? "Le code promo est actif." : "Le code promo est désactivé.",
       );
     } catch (requestError) {
       error(getErrorMessage(requestError, "Action impossible."));
@@ -284,6 +414,66 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
                     <p className="mt-2 text-xs text-[#6B6B6B]">
                       {review.comment}
                     </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <section className="border border-black bg-white p-7">
+              <p className="eyebrow">Ventes</p>
+              <h2 className="mt-2 font-serif text-4xl">Meilleures ventes</h2>
+
+              <div className="mt-7 space-y-4">
+                {dashboard.bestProducts.length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucune vente enregistrée pour le moment.
+                  </p>
+                )}
+
+                {dashboard.bestProducts.map((product) => (
+                  <div
+                    key={product.name}
+                    className="flex items-center justify-between border-b border-neutral-200 pb-4"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">{product.name}</p>
+                      <p className="mt-1 text-xs text-[#6B6B6B]">
+                        {product.sold} vendu(s)
+                      </p>
+                    </div>
+                    <p className="text-sm">{product.revenue}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="border border-black bg-white p-7">
+              <p className="eyebrow">Activité</p>
+              <h2 className="mt-2 font-serif text-4xl">Commandes récentes</h2>
+
+              <div className="mt-7 space-y-4">
+                {dashboard.recentOrders.length === 0 && (
+                  <p className="text-sm text-[#6B6B6B]">
+                    Aucune commande pour le moment.
+                  </p>
+                )}
+
+                {dashboard.recentOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="flex items-center justify-between border-b border-neutral-200 pb-4"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">
+                        n°{order.id} · {order.customerName}
+                      </p>
+                      <p className="mt-1 text-xs text-[#6B6B6B]">
+                        {order.status}
+                      </p>
+                    </div>
+                    <p className="text-sm">{formatPrice(order.total)}</p>
                   </div>
                 ))}
               </div>
@@ -436,38 +626,73 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       )}
 
       {section === "produits" && (
-        <div className="overflow-x-auto border border-black bg-white">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
-              <tr>
-                <th className="p-5">Produit</th>
-                <th className="p-5">Vendeur</th>
-                <th className="p-5">Prix</th>
-                <th className="p-5">Stock</th>
-                <th className="p-5">Action</th>
-              </tr>
-            </thead>
+        <div>
+          <div>
+            <p className="eyebrow">Catalogue</p>
+            <h2 className="mt-2 font-serif text-4xl">Tous les produits</h2>
+            <p className="mt-3 text-sm text-[#6B6B6B]">
+              Un produit désactivé disparaît du catalogue public sans être supprimé.
+            </p>
+          </div>
 
-            <tbody>
-              {products.map((product) => (
-                <tr key={product.id} className="border-b border-neutral-200">
-                  <td className="p-5 font-semibold">{product.name}</td>
-                  <td className="p-5">{product.sellerName}</td>
-                  <td className="p-5">{formatPrice(product.price)}</td>
-                  <td className="p-5">{product.stock}</td>
-                  <td className="p-5">
-                    <button
-                      type="button"
-                      className="grid h-8 w-8 place-items-center border border-black"
-                      aria-label={`Voir ${product.name}`}
-                    >
-                      <Eye size={15} />
-                    </button>
-                  </td>
+          <div className="mt-8 overflow-x-auto border border-black bg-white">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b border-black text-[0.625rem] tracking-[0.12em] uppercase">
+                <tr>
+                  <th className="p-5">Produit</th>
+                  <th className="p-5">Vendeur</th>
+                  <th className="p-5">Prix</th>
+                  <th className="p-5">Stock</th>
+                  <th className="p-5">Statut</th>
+                  <th className="p-5">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody>
+                {products.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-5 text-sm text-[#6B6B6B]">
+                      Aucun produit pour le moment.
+                    </td>
+                  </tr>
+                )}
+
+                {products.map((product) => (
+                  <tr key={product.id} className="border-b border-neutral-200">
+                    <td className="p-5 font-semibold">
+                      {product.name}
+                      <span className="mt-1 block text-xs font-normal text-[#6B6B6B]">
+                        {product.categoryName}
+                      </span>
+                    </td>
+                    <td className="p-5">{product.sellerName}</td>
+                    <td className="p-5">{formatPrice(product.price)}</td>
+                    <td className="p-5">{product.stock}</td>
+                    <td className="p-5">
+                      <span
+                        className={`border px-3 py-2 text-xs ${
+                          product.active
+                            ? "border-black"
+                            : "border-[#B3261E] text-[#B3261E]"
+                        }`}
+                      >
+                        {product.status}
+                      </span>
+                    </td>
+                    <td className="p-5">
+                      <button
+                        type="button"
+                        onClick={() => toggleProductStatus(product)}
+                        className="border border-black px-3 py-2 text-[0.625rem] font-semibold uppercase"
+                      >
+                        {product.active ? "Désactiver" : "Réactiver"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -565,121 +790,266 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
       )}
 
       {section === "categories" && (
-        <div className="max-w-2xl border border-black bg-white p-7">
-          <p className="eyebrow">Catalogue</p>
-          <h2 className="mt-2 font-serif text-4xl">Catégories</h2>
+        <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
+          <form
+            onSubmit={saveCategory}
+            className="h-fit border border-black bg-white p-7"
+          >
+            <p className="eyebrow">Catalogue</p>
+            <h2 className="mt-2 font-serif text-3xl">
+              {categoryForm.id ? "Modifier la catégorie" : "Nouvelle catégorie"}
+            </h2>
 
-          <div className="mt-7 space-y-3">
-            {[
-              "Femme",
-              "Homme",
-              "Sacs",
-              "Voyage",
-              "Accessoires",
-              "Cadeaux",
-            ].map((category) => (
-              <div
-                key={category}
-                className="flex items-center justify-between border-b border-neutral-200 py-4"
-              >
-                <span>{category}</span>
-                <button type="button" className="text-xs underline">
-                  Modifier
+            <label className="mt-6 block text-sm">
+              Nom
+              <input
+                value={categoryForm.name}
+                onChange={(event) =>
+                  setCategoryForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+                required
+                maxLength={100}
+                className="luxury-input mt-2"
+              />
+            </label>
+
+            <label className="mt-5 block text-sm">
+              Description (facultative)
+              <textarea
+                value={categoryForm.description}
+                onChange={(event) =>
+                  setCategoryForm((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
+                }
+                rows={3}
+                maxLength={255}
+                className="luxury-input mt-2"
+              />
+            </label>
+
+            <div className="mt-6 flex gap-3">
+              <button type="submit" className="luxury-button">
+                {categoryForm.id ? "Enregistrer" : "Ajouter"}
+              </button>
+
+              {categoryForm.id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCategoryForm({ id: null, name: "", description: "" })
+                  }
+                  className="luxury-button luxury-button--secondary"
+                >
+                  Annuler
                 </button>
-              </div>
-            ))}
-          </div>
+              )}
+            </div>
+          </form>
 
-          <button type="button" className="luxury-button mt-7">
-            Ajouter une catégorie
-          </button>
+          <div className="border border-black bg-white p-7">
+            <p className="eyebrow">Catalogue</p>
+            <h2 className="mt-2 font-serif text-3xl">Catégories existantes</h2>
+
+            <div className="mt-6 space-y-3">
+              {categories.length === 0 && (
+                <p className="text-sm text-[#6B6B6B]">
+                  Aucune catégorie pour le moment.
+                </p>
+              )}
+
+              {categories.map((category) => (
+                <div
+                  key={category.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 py-4"
+                >
+                  <div>
+                    <p className="font-semibold">{category.name}</p>
+                    {category.description && (
+                      <p className="mt-1 text-xs text-[#6B6B6B]">
+                        {category.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCategoryForm({
+                          id: category.id,
+                          name: category.name,
+                          description: category.description,
+                        })
+                      }
+                      className="underline"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCategory(category)}
+                      className="text-[#B3261E] underline"
+                    >
+                      Supprimer
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
-      {section === "contenu" && (
-  <div className="max-w-4xl space-y-6">
-    <section className="border border-black bg-white p-7">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="eyebrow">Page d'accueil</p>
-          <h2 className="mt-2 font-serif text-4xl">Hero vidéo</h2>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setHeroActive((value) => !value)}
-          className="flex items-center gap-2 text-sm"
-        >
-          {heroActive ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-          {heroActive ? "Actif" : "Inactif"}
-        </button>
-      </div>
-
-      <label className="mt-7 block border border-dashed border-black p-5 text-sm">
-        Remplacer la vidéo Hero
-
-        <input
-          type="file"
-          accept="video/mp4,video/webm"
-          className="mt-3 block"
-          onChange={(event) => {
-  const file = event.target.files?.[0];
-
-  if (
-    !file ||
-    !ALLOWED_VIDEO_TYPES.has(file.type) ||
-    file.size > MAX_VIDEO_SIZE
-  ) {
-    event.target.value = "";
-    setSelectedVideoName("");
-    return;
-  }
-
-  setSelectedVideoName(file.name);
-}}
-        
-        
-        
-        />
-
-        <p className="mt-2 text-xs text-[#6B6B6B]">
-          MP4 ou WebM — 25 Mo maximum.
-        </p>
-      </label>
-
-      {typeof heroPreview === "string" &&
-        heroPreview.startsWith("blob:") && (
-          <video
-            controls
-            playsInline
-            className="mt-5 max-h-72 w-full"
+      {section === "promos" && (
+        <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
+          <form
+            onSubmit={saveCoupon}
+            className="h-fit border border-black bg-white p-7"
           >
-            <source src={sanitizeVideoSource(heroPreview)} type="video/mp4" />
-            Votre navigateur ne prend pas en charge la vidéo.
-          </video>
-        )}
+            <p className="eyebrow">Marketing</p>
+            <h2 className="mt-2 font-serif text-3xl">
+              {couponForm.id ? "Modifier le code" : "Nouveau code promo"}
+            </h2>
 
-      <button
-        type="button"
-        onClick={() => success("Le contenu d'accueil a été publié.")}
-        className="luxury-button mt-6"
-      >
-        Publier les modifications
-      </button>
-    </section>
+            <label className="mt-6 block text-sm">
+              Code
+              <input
+                value={couponForm.code}
+                onChange={(event) =>
+                  setCouponForm((current) => ({
+                    ...current,
+                    code: event.target.value.toUpperCase(),
+                  }))
+                }
+                required
+                maxLength={50}
+                placeholder="DULCE10"
+                className="luxury-input mt-2"
+              />
+            </label>
 
-    <section className="border border-black bg-white p-7">
-      <p className="eyebrow">Bannières</p>
-      <h2 className="mt-2 font-serif text-4xl">
-        Ordre d'affichage
-      </h2>
-      <p className="mt-5 text-sm text-[#6B6B6B]">
-        Utilisez les boutons de déplacement lors de la connexion à
-        l&apos;API réelle.
-      </p>
-    </section>
-  </div>
-)}
+            <label className="mt-5 block text-sm">
+              Remise (%)
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={couponForm.discountPercent}
+                onChange={(event) =>
+                  setCouponForm((current) => ({
+                    ...current,
+                    discountPercent: event.target.value,
+                  }))
+                }
+                required
+                className="luxury-input mt-2"
+              />
+            </label>
+
+            <label className="mt-5 block text-sm">
+              Date d&apos;expiration (facultative)
+              <input
+                type="date"
+                value={couponForm.expiresAt}
+                onChange={(event) =>
+                  setCouponForm((current) => ({
+                    ...current,
+                    expiresAt: event.target.value,
+                  }))
+                }
+                className="luxury-input mt-2"
+              />
+            </label>
+
+            <div className="mt-6 flex gap-3">
+              <button type="submit" className="luxury-button">
+                {couponForm.id ? "Enregistrer" : "Créer"}
+              </button>
+
+              {couponForm.id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCouponForm({
+                      id: null,
+                      code: "",
+                      discountPercent: 10,
+                      expiresAt: "",
+                    })
+                  }
+                  className="luxury-button luxury-button--secondary"
+                >
+                  Annuler
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="border border-black bg-white p-7">
+            <p className="eyebrow">Marketing</p>
+            <h2 className="mt-2 font-serif text-3xl">Codes existants</h2>
+
+            <div className="mt-6 space-y-3">
+              {coupons.length === 0 && (
+                <p className="text-sm text-[#6B6B6B]">
+                  Aucun code promo pour le moment.
+                </p>
+              )}
+
+              {coupons.map((coupon) => (
+                <div
+                  key={coupon.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 py-4"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      {coupon.code} · -{coupon.discountPercent} %
+                    </p>
+                    <p className="mt-1 text-xs text-[#6B6B6B]">
+                      {coupon.expiresAt
+                        ? `Expire le ${new Date(coupon.expiresAt).toLocaleDateString("fr-FR")}`
+                        : "Sans expiration"}
+                      {" · "}
+                      {coupon.status}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCouponForm({
+                          id: coupon.id,
+                          code: coupon.code,
+                          discountPercent: coupon.discountPercent,
+                          expiresAt: coupon.expiresAt
+                            ? coupon.expiresAt.slice(0, 10)
+                            : "",
+                        })
+                      }
+                      className="underline"
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleCouponStatus(coupon)}
+                      className="underline"
+                    >
+                      {coupon.active ? "Désactiver" : "Activer"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {section === "avis" && (
         <div className="space-y-4">
@@ -743,23 +1113,6 @@ export default function AdminDashboardPage({ section = "dashboard" }) {
         </div>
       )}
 
-      {section === "parametres" && (
-        <div className="max-w-2xl border border-black bg-white p-7">
-          <p className="eyebrow">Plateforme</p>
-          <h2 className="mt-2 font-serif text-4xl">Paramètres</h2>
-
-          <div className="mt-8 space-y-6">
-            <input className="luxury-input" defaultValue="DulceShop" />
-            <input
-              className="luxury-input"
-              defaultValue="service@dulceshop.example"
-            />
-            <button type="button" className="luxury-button">
-              Enregistrer
-            </button>
-          </div>
-        </div>
-      )}
     </DashboardLayout>
   );
 }
