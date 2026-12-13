@@ -51,6 +51,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"category", "seller"})
     List<Product> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
 
+    // Utilisé par l'administration avant de supprimer une catégorie.
+    boolean existsByCategoryId(Long categoryId);
+
+    // Liste administrateur : tous les produits, actifs ou non, les plus récents d'abord.
+    @EntityGraph(attributePaths = {"category", "seller"})
+    Page<Product> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    // Fiche complète (images incluses) utilisée par la modération admin.
+    @EntityGraph(attributePaths = {"category", "seller", "images"})
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findDetailedById(@Param("id") Long id);
+
     // Verrouille les lignes le temps de la transaction (achat simultané du dernier article).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id in :ids order by p.id")

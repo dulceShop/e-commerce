@@ -12,7 +12,7 @@ import {
   Boxes,
   Users,
   Tags,
-  Image,
+  Tag,
   X
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -36,9 +36,8 @@ const adminLinks = [
   ["/admin/produits", "Produits", Package],
   ["/admin/commandes", "Commandes", ShoppingBag],
   ["/admin/categories", "Catégories", Tags],
-  ["/admin/contenu", "Contenu d'accueil", Image],
-  ["/admin/avis", "Avis signalés", Star],
-  ["/admin/parametres", "Paramètres", Settings]
+  ["/admin/promos", "Codes promo", Tag],
+  ["/admin/avis", "Avis signalés", Star]
 ];
 
 export default function DashboardLayout({ role, title, children }) {

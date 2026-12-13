@@ -34,4 +34,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
             order by u.createdAt desc, u.id desc
             """)
     Page<User> searchByRole(@Param("role") Role role, @Param("q") String q, Pageable pageable);
+
+    long countByRole(Role role);
 }
