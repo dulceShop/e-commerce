@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Apple, Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AuthSplitLayout from "../components/ui/AuthSplitLayout";
 import { useAuth } from "../context/AuthContext";
 
@@ -12,6 +12,7 @@ function getRoleHome(role) {
 
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { login, isLoading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
@@ -48,8 +49,12 @@ export default function LoginPage() {
 
     try {
       const user = await login(form);
-      const redirect = searchParams.get("redirect");
-      navigate(redirect || getRoleHome(user.role), { replace: true });
+      // Revient sur la page demandée (ex. commande) avec son contexte, sinon espace habituel.
+      const redirect = location.state?.redirectTo || searchParams.get("redirect");
+      navigate(redirect || getRoleHome(user.role), {
+        replace: true,
+        state: location.state?.redirectState,
+      });
     } catch (requestError) {
       setServerError(requestError.message);
     }
@@ -149,7 +154,7 @@ export default function LoginPage() {
 
       <p className="mt-8 text-center text-sm text-[#6B6B6B]">
         Nouveau chez DulceShop ?{" "}
-        <Link to="/inscription" className="text-black underline">
+        <Link to="/inscription" state={location.state} className="text-black underline">
           Créer un compte
         </Link>
       </p>

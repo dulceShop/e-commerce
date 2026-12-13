@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Tag, Trash2 } from "lucide-react";
 import QuantityStepper from "../components/ui/QuantityStepper";
 import { validateCoupon } from "../api/couponApi";
+import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
 import { useState } from "react";
@@ -9,17 +10,38 @@ import { useToast } from "../context/ToastContext";
 
 export default function CartPage() {
   const { items, subtotal, updateQuantity, removeItem } = useCart();
+  const { user } = useAuth();
   const [promoCode, setPromoCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const navigate = useNavigate();
   const { success, error } = useToast();
 
+  // Seul un compte client peut passer commande : un visiteur est envoyé vers la connexion.
+  const canOrder = user?.role === "client";
+
   // La remise suit le sous-total : elle se recalcule si la quantité change.
   const discount = appliedCoupon
     ? Math.round((subtotal * appliedCoupon.discountPercent) / 100)
     : 0;
   const total = Math.max(0, subtotal - discount);
+
+  function handleCheckout() {
+    const checkoutState = {
+      total,
+      discount,
+      couponCode: appliedCoupon?.code ?? "",
+    };
+
+    if (canOrder) {
+      navigate("/commande", { state: checkoutState });
+      return;
+    }
+
+    navigate("/connexion", {
+      state: { redirectTo: "/commande", redirectState: checkoutState },
+    });
+  }
 
   async function handleCartAction(action) {
     try {
@@ -187,14 +209,10 @@ export default function CartPage() {
 
           <button
             type="button"
-            onClick={() =>
-              navigate("/commande", {
-                state: { total, discount, couponCode: appliedCoupon?.code ?? "" },
-              })
-            }
+            onClick={handleCheckout}
             className="luxury-button mt-8 w-full"
           >
-            Passer la commande
+            {canOrder ? "Passer la commande" : "Se connecter pour commander"}
             <ArrowRight size={16} className="ml-3" />
           </button>
         </aside>
