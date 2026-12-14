@@ -12,18 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class SellerOrderService {
-
-    // Le vendeur fait avancer la commande d'une étape à la fois.
-    private static final Map<OrderStatus, OrderStatus> NEXT_STATUS = Map.of(
-            OrderStatus.PAID, OrderStatus.PREPARING,
-            OrderStatus.PREPARING, OrderStatus.SHIPPED,
-            OrderStatus.SHIPPED, OrderStatus.DELIVERED
-    );
 
     private final OrderRepository orderRepository;
 
@@ -55,7 +47,7 @@ public class SellerOrderService {
         }
 
         OrderStatus target = parseStatus(statusValue);
-        OrderStatus next = NEXT_STATUS.get(order.getStatus());
+        OrderStatus next = order.getStatus().next();
 
         if (next != target) {
             throw new BadRequestException(
