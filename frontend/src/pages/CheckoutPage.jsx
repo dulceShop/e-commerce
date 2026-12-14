@@ -2,17 +2,24 @@ import { useEffect, useState } from "react";
 import { Check, ChevronLeft, LockKeyhole } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { addAddress, formatAddress, getMyAddresses } from "../api/addressApi";
-import {
-  createGuestOrder,
-  createOrder,
-  payGuestOrder,
-  payOrder,
-} from "../api/orderApi";
+import { createOrder, payOrder } from "../api/orderApi";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
 
 const steps = ["Adresse", "Livraison", "Paiement", "Confirmation"];
+
+// Formulaire vierge : réutilisé pour ne jamais garder les données d'un autre compte.
+const emptyForm = {
+  firstName: "",
+  lastName: "",
+  address: "",
+  city: "",
+  postalCode: "",
+  country: "Maroc",
+  paymentMethod: "CARD",
+  simulateFailure: false
+};
 
 export default function CheckoutPage() {
   const location = useLocation();
@@ -26,42 +33,39 @@ export default function CheckoutPage() {
   const [saveAddress, setSaveAddress] = useState(false);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [form, setForm] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    address: "",
-    city: "",
-    postalCode: "",
-    country: "Maroc",
-    paymentMethod: "CARD",
-    simulateFailure: false
-  });
+  const [form, setForm] = useState(emptyForm);
 
   const { user } = useAuth();
   const { items, subtotal, clearCart } = useCart();
-  // Un visiteur (ou un compte non client) commande sans panier serveur.
-  const isGuestCheckout = !user || user.role !== "client";
+  // Une commande nécessite un compte client : un visiteur doit se connecter ou s'inscrire.
+  const canOrder = user?.role === "client";
+  const userId = user?.id;
+  const userFirstName = user?.firstName;
+  const userLastName = user?.lastName;
+
+  // À chaque changement de compte (connexion, déconnexion, autre client), on repart
+  // d'un formulaire vierge pour ne jamais réutiliser les données du compte précédent.
+  useEffect(() => {
+    setForm({
+      ...emptyForm,
+      firstName: userFirstName || "",
+      lastName: userLastName || "",
+    });
+    setSaveAddress(false);
+    setOrder(null);
+    setSummary(null);
+    setStep(0);
+    setMessage("");
+  }, [userId, userFirstName, userLastName]);
 
   useEffect(() => {
-    if (user) {
-      setForm((current) => ({
-        ...current,
-        firstName: current.firstName || user.firstName || "",
-        lastName: current.lastName || user.lastName || "",
-        email: current.email || user.email || ""
-      }));
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || user.role !== "client") {
+    if (!canOrder) {
       setSavedAddresses([]);
       return;
     }
 
     getMyAddresses().then(setSavedAddresses).catch(() => setSavedAddresses([]));
-  }, [user]);
+  }, [canOrder]);
 
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -92,21 +96,8 @@ export default function CheckoutPage() {
         form.country
       ];
 
-      if (isGuestCheckout) {
-        required.push(form.email);
-      }
-
       if (required.some((value) => !String(value).trim())) {
-        setMessage(
-          isGuestCheckout
-            ? "Veuillez remplir tous les champs, y compris votre e-mail."
-            : "Veuillez remplir tous les champs de l'adresse."
-        );
-        return;
-      }
-
-      if (isGuestCheckout && !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
-        setMessage("Veuillez saisir une adresse e-mail valide.");
+        setMessage("Veuillez remplir tous les champs de l'adresse.");
         return;
       }
     }
@@ -133,29 +124,16 @@ export default function CheckoutPage() {
             country: form.country
           });
 
-        if (isGuestCheckout) {
-          currentOrder = await createGuestOrder({
-            shippingAddress,
-            contactName: `${form.firstName} ${form.lastName}`.trim(),
-            contactEmail: form.email.trim(),
-            couponCode: couponCode || undefined,
-            items: items.map((item) => ({
-              productId: Number(item.product.id),
-              quantity: item.quantity
-            }))
-          });
-        } else {
-          currentOrder = await createOrder(shippingAddress, {
-            couponCode: couponCode || undefined
-          });
-        }
+        currentOrder = await createOrder(shippingAddress, {
+          couponCode: couponCode || undefined
+        });
 
         setOrder(currentOrder);
         setSummary({ items, total: currentOrder.total });
 
         await clearCart();
 
-        if (saveAddress && !isGuestCheckout) {
+        if (saveAddress) {
           addAddress({
             street: form.address,
             city: form.city,
@@ -169,9 +147,7 @@ export default function CheckoutPage() {
         method: form.paymentMethod,
         simulateFailure: form.simulateFailure
       };
-      const payment = isGuestCheckout
-        ? await payGuestOrder(currentOrder.id, paymentOptions)
-        : await payOrder(currentOrder.id, paymentOptions);
+      const payment = await payOrder(currentOrder.id, paymentOptions);
 
       if (payment.isSuccessful) {
         setStep(3);
@@ -190,6 +166,11 @@ export default function CheckoutPage() {
   const displayedItems = summary?.items ?? items;
   const displayedTotal =
     summary?.total ?? Math.max(0, subtotal - initialDiscount);
+  const checkoutState = {
+    total: displayedTotal,
+    discount: initialDiscount,
+    couponCode,
+  };
 
   if (items.length === 0 && !order) {
     return (
@@ -198,6 +179,37 @@ export default function CheckoutPage() {
         <Link to="/categorie/nouveautes" className="luxury-button mt-8">
           Découvrir la collection
         </Link>
+      </div>
+    );
+  }
+
+  // Pas de commande sans compte client : le visiteur est invité à se connecter
+  // ou à s'inscrire, puis revient directement sur cette page.
+  if (!canOrder) {
+    return (
+      <div className="mx-auto max-w-3xl px-5 py-28 text-center">
+        <p className="eyebrow">Commande</p>
+        <h1 className="editorial-title mt-4 text-5xl">Connectez-vous pour commander</h1>
+        <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#6B6B6B]">
+          Vos articles sont conservés dans votre panier. Connectez-vous avec un compte
+          client, ou créez-en un, pour finaliser votre commande.
+        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          <Link
+            to="/connexion"
+            state={{ redirectTo: "/commande", redirectState: checkoutState }}
+            className="luxury-button"
+          >
+            Se connecter
+          </Link>
+          <Link
+            to="/inscription"
+            state={{ redirectTo: "/commande", redirectState: checkoutState }}
+            className="luxury-button luxury-button--secondary"
+          >
+            Créer un compte
+          </Link>
+        </div>
       </div>
     );
   }
@@ -236,23 +248,16 @@ export default function CheckoutPage() {
           <p className="mt-4 text-sm leading-7 text-[#6B6B6B]">
             Votre commande n°<strong>{order.id}</strong> est payée et confirmée.
           </p>
-          {isGuestCheckout ? (
-            <Link to="/" className="luxury-button mt-8">
-              Retour à la boutique
-            </Link>
-          ) : (
-            <Link to="/compte" className="luxury-button mt-8">
-              Voir mes commandes
-            </Link>
-          )}
-        </div>
+          <Link to="/compte" className="luxury-button mt-8">
+            Voir mes commandes
+          </Link>        </div>
       ) : (
         <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_320px]">
           <section>
             {step === 0 && (
               <div className="max-w-xl space-y-6">
                 <h2 className="editorial-title text-4xl">Adresse de livraison</h2>
-                {!isGuestCheckout && savedAddresses.length > 0 && (
+                {savedAddresses.length > 0 && (
                   <select
                     className="luxury-input"
                     defaultValue=""
@@ -271,31 +276,16 @@ export default function CheckoutPage() {
                   <input className="luxury-input" placeholder="Prénom" value={form.firstName} onChange={(e) => updateField("firstName", e.target.value)} />
                   <input className="luxury-input" placeholder="Nom" value={form.lastName} onChange={(e) => updateField("lastName", e.target.value)} />
                 </div>
-                {isGuestCheckout && (
-                  <input
-                    className="luxury-input"
-                    type="email"
-                    placeholder="Adresse e-mail"
-                    value={form.email}
-                    onChange={(e) => updateField("email", e.target.value)}
-                  />
-                )}
                 <input className="luxury-input" placeholder="Adresse" value={form.address} onChange={(e) => updateField("address", e.target.value)} />
                 <div className="grid gap-6 sm:grid-cols-2">
                   <input className="luxury-input" placeholder="Code postal" value={form.postalCode} onChange={(e) => updateField("postalCode", e.target.value)} />
                   <input className="luxury-input" placeholder="Ville" value={form.city} onChange={(e) => updateField("city", e.target.value)} />
                 </div>
                 <input className="luxury-input" placeholder="Pays" value={form.country} onChange={(e) => updateField("country", e.target.value)} />
-                {isGuestCheckout ? (
-                  <p className="text-xs text-[#6B6B6B]">
-                    Vous commandez sans compte : votre commande reste accessible sur cet appareil pour le paiement ou l&apos;annulation.
-                  </p>
-                ) : (
-                  <label className="flex items-center gap-3 text-sm">
-                    <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
-                    Enregistrer cette adresse dans mon compte
-                  </label>
-                )}
+                <label className="flex items-center gap-3 text-sm">
+                  <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                  Enregistrer cette adresse dans mon compte
+                </label>
               </div>
             )}
 

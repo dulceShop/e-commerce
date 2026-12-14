@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AuthSplitLayout from "../components/ui/AuthSplitLayout";
 import { useAuth } from "../context/AuthContext";
 
@@ -31,6 +31,7 @@ function validatePassword(password) {
 
 export default function RegisterPage() {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { register, isLoading } = useAuth();
   const [form, setForm] = useState({
@@ -92,7 +93,12 @@ export default function RegisterPage() {
 
     try {
       const user = await register(form);
-      navigate(user.role === "vendeur" ? "/vendeur" : "/compte", { replace: true });
+      // Revient sur la page demandée (ex. commande) avec son contexte, sinon espace habituel.
+      const redirect = location.state?.redirectTo;
+      navigate(redirect || (user.role === "vendeur" ? "/vendeur" : "/compte"), {
+        replace: true,
+        state: location.state?.redirectState,
+      });
     } catch (requestError) {
       setServerError(requestError.message);
     }
@@ -253,7 +259,7 @@ export default function RegisterPage() {
 
       <p className="mt-8 text-center text-sm text-[#6B6B6B]">
         Déjà client ?{" "}
-        <Link to="/connexion" className="text-black underline">Se connecter</Link>
+        <Link to="/connexion" state={location.state} className="text-black underline">Se connecter</Link>
       </p>
     </AuthSplitLayout>
   );

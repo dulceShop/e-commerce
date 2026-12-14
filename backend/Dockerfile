@@ -3,9 +3,8 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
-
 COPY src ./src
+# Build direct (plus fiable en CI que dependency:go-offline, qui peut échouer).
 RUN mvn -B -DskipTests package
 
 
