@@ -1,13 +1,6 @@
-import dashboardData from "../data/dashboard.json";
-import { formatPrice } from "../utils/format";
+﻿import { formatPrice } from "../utils/format";
 import { toFrontendAdminOrder } from "./adminOrderApi";
 import { apiRequest } from "./http";
-import { delay } from "./mockApi";
-
-// Tableau de bord de démonstration, conservé pour l'espace administrateur.
-export function getSellerDashboard() {
-  return delay(dashboardData.seller);
-}
 
 // Tableau de bord réel du vendeur connecté (/api/seller/dashboard).
 export async function getMySellerDashboard() {
