@@ -1,0 +1,7 @@
+# Fins de ligne : CRLF par defaut sur les sources Windows, LF pour les scripts et la CI.
+* text=auto eol=crlf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.sql text eol=lf
