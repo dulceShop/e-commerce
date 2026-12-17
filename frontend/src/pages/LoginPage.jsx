@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Apple, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff, GitBranch, LoaderCircle } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { API_URL } from "../api/http";
 import AuthSplitLayout from "../components/ui/AuthSplitLayout";
 import { useAuth } from "../context/AuthContext";
 
@@ -23,6 +24,7 @@ export default function LoginPage() {
   });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
+  const oauthError = searchParams.get("oauthError");
 
   function validate() {
     const nextErrors = {};
@@ -69,9 +71,9 @@ export default function LoginPage() {
         Retrouvez vos commandes, vos favoris et l&apos;univers de la Maison.
       </p>
 
-      {serverError && (
+      {(serverError || oauthError) && (
         <div className="mt-7 border border-[#B3261E] p-4 text-sm text-[#B3261E]">
-          {serverError}
+          {serverError || oauthError}
         </div>
       )}
 
@@ -143,12 +145,20 @@ export default function LoginPage() {
       </div>
 
       <div className="grid gap-3">
-        <button type="button" className="luxury-button luxury-button--secondary w-full">
+        <button
+          type="button"
+          className="luxury-button luxury-button--secondary w-full"
+          onClick={() => { window.location.href = `${API_URL}/oauth2/authorization/google`; }}
+        >
           Continuer avec Google
         </button>
-        <button type="button" className="luxury-button luxury-button--secondary w-full">
-          <Apple size={17} className="mr-2" />
-          Continuer avec Apple
+        <button
+          type="button"
+          className="luxury-button luxury-button--secondary w-full"
+          onClick={() => { window.location.href = `${API_URL}/oauth2/authorization/github`; }}
+        >
+          <GitBranch size={17} className="mr-2" />
+          Continuer avec GitHub
         </button>
       </div>
 
