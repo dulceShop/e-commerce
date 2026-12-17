@@ -52,8 +52,11 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      - name: Build
-        run: npm run build
+      - name: Lint (oxlint)
+        run: npx oxlint src
 
       - name: Tests
         run: npm test --if-present
+
+      - name: Build
+        run: npm run build
