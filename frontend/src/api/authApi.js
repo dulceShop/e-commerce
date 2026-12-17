@@ -1,5 +1,4 @@
 import { ApiError, apiRequest, clearToken, setToken } from "./http";
-import { delay } from "./mockApi";
 import { getMySellerRequest } from "./sellerProfileApi";
 
 // Rôles du backend (Spring) -> rôles utilisés par l'interface.
@@ -155,14 +154,21 @@ export async function changePasswordRequest({ currentPassword, newPassword }) {
 }
 
 export async function requestPasswordReset(email) {
-  await delay(null);
-
   if (!email.trim()) {
     throw new Error("Veuillez renseigner votre adresse e-mail.");
   }
 
-  return {
-    message:
-      "Si un compte correspond à cette adresse, un e-mail de réinitialisation sera envoyé.",
-  };
+  return apiRequest("/api/auth/forgot-password", {
+    method: "POST",
+    auth: false,
+    body: { email: email.trim().toLowerCase() },
+  });
+}
+
+export async function resetPasswordRequest({ token, newPassword }) {
+  return apiRequest("/api/auth/reset-password", {
+    method: "POST",
+    auth: false,
+    body: { token, newPassword },
+  });
 }
