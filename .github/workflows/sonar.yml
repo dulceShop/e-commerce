@@ -1,0 +1,43 @@
+name: SonarQube
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    name: Analyse SonarQube
+    if: vars.SONAR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Compilation pour l'analyse Java
+        run: mvn -B -DskipTests compile
+
+      - name: Analyse
+        uses: sonarsource/sonarqube-scan-action@v6
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        with:
+          args: >
+            -Dsonar.projectKey=dulceshop
+            -Dsonar.projectName=DulceShop
+            -Dsonar.sources=backend/src/main,frontend/src
+            -Dsonar.java.binaries=backend/target/classes

@@ -35,3 +35,7 @@ build/
 application-local.properties
 backend/uploads/
 backend-run.log
+monitoring/grafana/data/
+jmeter/reports/
+jmeter/*.jtl
+*.env.local
