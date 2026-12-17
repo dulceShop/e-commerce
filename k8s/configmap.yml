@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dulceshop-config
+  namespace: dulceshop
+data:
+  DB_URL: "jdbc:mysql://mysql:3306/dulceshop?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+  CORS_ALLOWED_ORIGIN: "http://dulceshop.local"
+  FRONTEND_BASE_URL: "http://dulceshop.local"
+  JWT_EXPIRATION_MS: "86400000"
+  UPLOAD_DIR: "/home/appuser/uploads"
+  SWAGGER_ENABLED: "false"
+  MAIL_HOST: "localhost"
+  MAIL_PORT: "1025"
+  MAIL_ENABLED: "false"
+  MAIL_FROM: "no-reply@dulceshop.local"
