@@ -61,6 +61,9 @@ class OrderServiceTest {
     @Mock
     private CouponService couponService;
 
+    @Mock
+    private EmailService emailService;
+
     @InjectMocks
     private OrderService orderService;
 

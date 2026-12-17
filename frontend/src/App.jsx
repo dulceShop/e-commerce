@@ -11,6 +11,7 @@ import WishlistPage from "./pages/WishlistPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import AccountPage from "./pages/AccountPage";
 import ServiceClientPage from "./pages/ServiceClientPage";
 import MaisonPage from "./pages/MaisonPage";
@@ -32,6 +33,7 @@ function App() {
         <Route path="/connexion" element={<LoginPage />} />
         <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+        <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
         <Route path="/service-client" element={<ServiceClientPage />} />
         <Route path="/la-maison" element={<MaisonPage />} />
         <Route path="/mentions-legales" element={<LegalPage />} />
