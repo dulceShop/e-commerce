@@ -18,6 +18,7 @@ import java.util.Locale;
 public class SellerOrderService {
 
     private final OrderRepository orderRepository;
+    private final EmailService emailService;
 
     @Transactional(readOnly = true)
     public List<SellerOrderResponse> findMine(String sellerEmail) {
@@ -56,6 +57,16 @@ public class SellerOrderService {
         }
 
         order.setStatus(target);
+
+        String to = order.getUser() != null ? order.getUser().getEmail() : order.getContactEmail();
+        String name = order.getUser() != null ? order.getUser().getFirstName() : order.getContactName();
+        String label = switch (target) {
+            case PREPARING -> "en preparation";
+            case SHIPPED -> "expediee";
+            case DELIVERED -> "livree";
+            default -> target.name();
+        };
+        emailService.sendOrderStatus(to, name, order.getId(), label);
 
         return SellerOrderResponse.from(order, sellerEmail);
     }

@@ -34,6 +34,7 @@ public class GuestOrderService {
     private final ProductRepository productRepository;
     private final CouponService couponService;
     private final StockAlertService stockAlertService;
+    private final EmailService emailService;
 
     @Transactional
     public GuestOrderResponse create(GuestOrderRequest request) {
@@ -103,6 +104,13 @@ public class GuestOrderService {
         CustomerOrder saved = orderRepository.save(order);
 
         products.values().forEach(stockAlertService::checkStock);
+
+        emailService.sendOrderConfirmation(
+                saved.getContactEmail(),
+                saved.getContactName(),
+                saved.getId(),
+                saved.getTotalAmount().toPlainString(),
+                saved.getShippingAddress());
 
         return GuestOrderResponse.from(saved, saved.getGuestToken());
     }

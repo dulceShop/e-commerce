@@ -31,6 +31,7 @@ public class OrderCancellationService {
     private final PaymentRepository paymentRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final EmailService emailService;
 
     /**
      * Annule une commande tant qu'elle n'est pas en préparation :
@@ -88,6 +89,10 @@ public class OrderCancellationService {
         }
 
         order.setStatus(OrderStatus.CANCELLED);
+
+        String to = order.getUser() != null ? order.getUser().getEmail() : order.getContactEmail();
+        String name = order.getUser() != null ? order.getUser().getFirstName() : order.getContactName();
+        emailService.sendOrderCancellation(to, name, order.getId());
 
         return OrderResponse.from(order);
     }

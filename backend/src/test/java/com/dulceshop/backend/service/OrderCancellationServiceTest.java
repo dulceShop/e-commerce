@@ -48,6 +48,9 @@ class OrderCancellationServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private EmailService emailService;
+
     @InjectMocks
     private OrderCancellationService cancellationService;
 

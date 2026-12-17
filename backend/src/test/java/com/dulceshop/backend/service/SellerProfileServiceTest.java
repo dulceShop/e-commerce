@@ -27,6 +27,9 @@ class SellerProfileServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private EmailService emailService;
+
     @InjectMocks
     private SellerProfileService sellerProfileService;
 

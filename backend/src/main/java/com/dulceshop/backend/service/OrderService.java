@@ -42,10 +42,11 @@ public class OrderService {
     private final UserRepository userRepository;
     private final StockAlertService stockAlertService;
     private final CouponService couponService;
+    private final EmailService emailService;
 
     /**
      * Transforme le panier du client en commande, dans une seule transaction :
-     * si une étape échoue, rien n'est enregistré (ni commande, ni stock modifié).
+     * si une Ã©tape Ã©choue, rien n'est enregistrÃ© (ni commande, ni stock modifiÃ©).
      */
     @Transactional
     public OrderResponse create(String email, CreateOrderRequest request) {
@@ -57,8 +58,8 @@ public class OrderService {
             throw new BadRequestException("Cart is empty");
         }
 
-        // Les produits sont verrouillés : deux clients ne peuvent pas acheter
-        // le dernier article en même temps.
+        // Les produits sont verrouillÃ©s : deux clients ne peuvent pas acheter
+        // le dernier article en mÃªme temps.
         List<Long> productIds = cart.getItems().stream()
                 .map(item -> item.getProduct().getId())
                 .toList();
@@ -66,7 +67,7 @@ public class OrderService {
                 .stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
 
-        // 1) Tout vérifier avant de modifier quoi que ce soit.
+        // 1) Tout vÃ©rifier avant de modifier quoi que ce soit.
         for (CartItem item : cart.getItems()) {
             Product product = products.get(item.getProduct().getId());
             if (product == null || !product.isActive()) {
@@ -80,11 +81,11 @@ public class OrderService {
             }
         }
 
-        // Code promotionnel (facultatif) : vérifié avant toute modification.
+        // Code promotionnel (facultatif) : vÃ©rifiÃ© avant toute modification.
         String couponCode = request.couponCode() == null ? "" : request.couponCode().trim();
         Coupon coupon = couponCode.isEmpty() ? null : couponService.findUsable(couponCode);
 
-        // 2) Créer la commande et décompter le stock.
+        // 2) CrÃ©er la commande et dÃ©compter le stock.
         CustomerOrder order = new CustomerOrder();
         order.setUser(customer);
         order.setShippingAddress(request.shippingAddress().trim());
@@ -115,10 +116,17 @@ public class OrderService {
 
         CustomerOrder saved = orderRepository.save(order);
 
-        // 3) Alerte de stock bas pour les vendeurs, puis panier vidé.
+        // 3) Alerte de stock bas pour les vendeurs, puis panier vide.
         products.values().forEach(stockAlertService::checkStock);
         cart.getItems().clear();
         cartRepository.save(cart);
+
+        emailService.sendOrderConfirmation(
+                customer.getEmail(),
+                customer.getFirstName(),
+                saved.getId(),
+                saved.getTotalAmount().toPlainString(),
+                saved.getShippingAddress());
 
         return OrderResponse.from(saved);
     }

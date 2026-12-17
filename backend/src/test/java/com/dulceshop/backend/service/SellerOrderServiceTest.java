@@ -30,6 +30,9 @@ class SellerOrderServiceTest {
     @Mock
     private OrderRepository orderRepository;
 
+    @Mock
+    private EmailService emailService;
+
     @InjectMocks
     private SellerOrderService sellerOrderService;
 

@@ -25,12 +25,13 @@ public class SellerProfileService {
 
     private final SellerProfileRepository sellerProfileRepository;
     private final UserRepository userRepository;
+    private final EmailService emailService;
 
     public SellerProfileResponse create(String email, SellerProfileRequest request) {
         User user = findUserByEmail(email);
 
         if (user.getRole() == Role.SELLER) {
-            throw new BadRequestException("Cet utilisateur est déjà vendeur");
+            throw new BadRequestException("Cet utilisateur est dÃ©jÃ  vendeur");
         }
 
         if (sellerProfileRepository.existsByUserId(user.getId())) {
@@ -78,14 +79,23 @@ public class SellerProfileService {
         profile.setApproved(true);
         profile.getUser().setRole(Role.SELLER);
 
-        return toResponse(profile);
+        SellerProfileResponse response = toResponse(profile);
+        emailService.sendSellerRequestApproved(
+                profile.getUser().getEmail(),
+                profile.getUser().getFirstName(),
+                profile.getShopName());
+        return response;
     }
 
     public void reject(Long id) {
         SellerProfile profile = findProfile(id);
+        String email = profile.getUser().getEmail();
+        String firstName = profile.getUser().getFirstName();
+        String shopName = profile.getShopName();
 
-        // Le compte reste client : la demande peut être renvoyée plus tard.
+        // Le compte reste client : la demande peut etre renvoyee plus tard.
         sellerProfileRepository.delete(profile);
+        emailService.sendSellerRequestRejected(email, firstName, shopName);
     }
 
     private User findUserByEmail(String email) {
