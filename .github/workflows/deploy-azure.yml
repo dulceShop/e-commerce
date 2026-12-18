@@ -1,0 +1,33 @@
+name: CD - Déploiement Azure (Docker Compose)
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["CD - Publication des images"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Mise à jour de la machine Azure
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Docker Compose sur l'hôte cible
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          AZURE_APP_DIR: ${{ secrets.AZURE_APP_DIR }}
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          envs: AZURE_APP_DIR
+          script: |
+            set -e
+            cd "$AZURE_APP_DIR"
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker compose ps
