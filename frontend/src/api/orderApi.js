@@ -1,6 +1,4 @@
-import initialOrders from "../data/orders.json";
 import { apiRequest } from "./http";
-import { delay } from "./mockApi";
 
 // Statuts du backend -> libellés affichés au client.
 export const ORDER_STATUS_LABELS = {
@@ -157,11 +155,6 @@ export async function updateSellerOrderStatus(orderId, status) {
       body: { status },
     }),
   );
-}
-
-// Conservé pour l'espace administrateur (encore en démonstration).
-export async function getSellerOrders() {
-  return delay(initialOrders);
 }
 
 // --- Commandes visiteur ----------------------------------------------------
