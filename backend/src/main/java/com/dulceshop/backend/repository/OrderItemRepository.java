@@ -12,8 +12,8 @@ import java.util.List;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
-    // Meilleures ventes : quantité et chiffre d'affaires par nom de produit,
-    // uniquement pour les commandes réellement payées.
+    // Meilleures ventes : quantitÃ© et chiffre d'affaires par nom de produit,
+    // uniquement pour les commandes rÃ©ellement payÃ©es.
     @Query("""
             select i.productName, sum(i.quantity), sum(i.quantity * i.unitPrice)
             from OrderItem i
@@ -22,6 +22,25 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             order by sum(i.quantity) desc
             """)
     List<Object[]> findBestProducts(
+            @Param("statuses") Collection<OrderStatus> statuses,
+            Pageable pageable
+    );
+
+    // Produits souvent achetes avec un produit donne (meme commande).
+    @Query("""
+            select i2.product.id
+            from OrderItem i1
+            join i1.order o
+            join o.items i2
+            where i1.product.id = :productId
+              and i2.product.id <> :productId
+              and i2.product.active = true
+              and o.status in :statuses
+            group by i2.product.id
+            order by sum(i2.quantity) desc
+            """)
+    List<Long> findFrequentlyBoughtTogetherProductIds(
+            @Param("productId") Long productId,
             @Param("statuses") Collection<OrderStatus> statuses,
             Pageable pageable
     );

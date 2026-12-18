@@ -156,6 +156,13 @@ export async function getProductById(id) {
   }
 }
 
+export async function getProductRecommendations(id, limit = 4) {
+  const items = await apiRequest(`/api/products/${id}/recommendations?limit=${limit}`, {
+    auth: false,
+  });
+  return items.map(toFrontendProduct);
+}
+
 // Pas de notion de « produit vedette » côté backend : on affiche les plus récents.
 export async function getFeaturedProducts() {
   const response = await getProducts({ pageSize: 8 });
