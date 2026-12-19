@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { loginRequest, refreshCurrentUser, registerRequest } from "../api/authApi";
-import { AUTH_EXPIRED_EVENT, clearToken, getToken } from "../api/http";
+import { AUTH_EXPIRED_EVENT, clearToken, getToken, setToken } from "../api/http";
 
 const AuthContext = createContext(null);
 const AUTH_STORAGE_KEY = "dulceshop_auth_user";
@@ -85,6 +85,22 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function loginWithToken(token) {
+    setIsLoading(true);
+
+    try {
+      setToken(token);
+      const authenticatedUser = await refreshCurrentUser();
+      setUser(authenticatedUser);
+      return authenticatedUser;
+    } catch (error) {
+      clearToken();
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   async function register(formData) {
     setIsLoading(true);
 
@@ -113,6 +129,7 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isLoading,
       login,
+      loginWithToken,
       register,
       updateUser,
       logout,
