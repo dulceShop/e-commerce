@@ -2,6 +2,7 @@ package com.dulceshop.backend.config;
 
 import com.dulceshop.backend.repository.UserRepository;
 import com.dulceshop.backend.service.JwtService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,14 +58,15 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtService jwtService,
             UserRepository userRepository,
-            CorsConfigurationSource corsConfigurationSource
+            CorsConfigurationSource corsConfigurationSource,
+            ObjectProvider<OAuth2LoginSuccessHandler> oAuth2LoginSuccessHandlerProvider
     ) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 )
                 .exceptionHandling(exceptionHandling ->
                         exceptionHandling.authenticationEntryPoint(
@@ -72,7 +74,7 @@ public class SecurityConfig {
                         )
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/oauth2/**", "/login/oauth2/**").permitAll()
                         .requestMatchers("/api/guest/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(
@@ -125,6 +127,12 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
+                .oauth2Login(oauth2 -> {
+                    OAuth2LoginSuccessHandler handler = oAuth2LoginSuccessHandlerProvider.getIfAvailable();
+                    if (handler != null) {
+                        oauth2.successHandler(handler);
+                    }
+                })
                 .addFilterBefore(
                         new JwtAuthenticationFilter(jwtService, userRepository),
                         UsernamePasswordAuthenticationFilter.class

@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Docker Compose sur l'hôte cible
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         env:
           AZURE_APP_DIR: ${{ secrets.AZURE_APP_DIR }}
         with:
