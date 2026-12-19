@@ -12,6 +12,7 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import OAuthCallbackPage from "./pages/OAuthCallbackPage";
 import AccountPage from "./pages/AccountPage";
 import ServiceClientPage from "./pages/ServiceClientPage";
 import MaisonPage from "./pages/MaisonPage";
@@ -34,6 +35,7 @@ function App() {
         <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
+        <Route path="/connexion/oauth2" element={<OAuthCallbackPage />} />
         <Route path="/service-client" element={<ServiceClientPage />} />
         <Route path="/la-maison" element={<MaisonPage />} />
         <Route path="/mentions-legales" element={<LegalPage />} />

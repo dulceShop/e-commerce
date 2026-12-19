@@ -51,20 +51,42 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"category", "seller"})
     List<Product> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
 
-    // Utilisé par l'administration avant de supprimer une catégorie.
+    // UtilisÃ© par l'administration avant de supprimer une catÃ©gorie.
     boolean existsByCategoryId(Long categoryId);
 
-    // Liste administrateur : tous les produits, actifs ou non, les plus récents d'abord.
+    // Liste administrateur : tous les produits, actifs ou non, les plus rÃ©cents d'abord.
     @EntityGraph(attributePaths = {"category", "seller"})
     Page<Product> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
-    // Fiche complète (images incluses) utilisée par la modération admin.
+    // Fiche complÃ¨te (images incluses) utilisÃ©e par la modÃ©ration admin.
     @EntityGraph(attributePaths = {"category", "seller", "images"})
     @Query("select p from Product p where p.id = :id")
     Optional<Product> findDetailedById(@Param("id") Long id);
 
-    // Verrouille les lignes le temps de la transaction (achat simultané du dernier article).
+    // Verrouille les lignes le temps de la transaction (achat simultanÃ© du dernier article).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
+
+    // Repli recommandations : produits actifs de la meme categorie.
+    @EntityGraph(attributePaths = {"category", "seller"})
+    @Query("""
+            select p from Product p
+            where p.active = true
+              and p.category.id = :categoryId
+              and p.id <> :productId
+            order by p.createdAt desc
+            """)
+    List<Product> findActiveByCategoryIdExcludingProductId(
+            @Param("categoryId") Long categoryId,
+            @Param("productId") Long productId,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = {"category", "seller"})
+    @Query("""
+            select p from Product p
+            where p.active = true and p.id in :ids
+            """)
+    List<Product> findActiveByIdIn(@Param("ids") Collection<Long> ids);
 }

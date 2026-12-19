@@ -2,6 +2,7 @@ package com.dulceshop.backend.service;
 
 import com.dulceshop.backend.entity.Product;
 import com.dulceshop.backend.exception.BadRequestException;
+import com.dulceshop.backend.repository.OrderItemRepository;
 import com.dulceshop.backend.repository.ProductRepository;
 import com.dulceshop.backend.repository.SellerProfileRepository;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,9 @@ class ProductServiceTest {
 
     @Mock
     private ProductRepository productRepository;
+
+    @Mock
+    private OrderItemRepository orderItemRepository;
 
     @InjectMocks
     private ProductService productService;

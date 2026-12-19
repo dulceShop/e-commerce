@@ -1,6 +1,6 @@
 // Client HTTP unique vers le backend Spring Boot.
 // VITE_API_URL : adresse du backend (vide = même domaine, utile derrière nginx).
-const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 const TOKEN_KEY = "dulceshop_token";
 
 export const AUTH_EXPIRED_EVENT = "dulceshop:auth-expired";
