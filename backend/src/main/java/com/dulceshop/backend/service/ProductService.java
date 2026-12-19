@@ -3,10 +3,12 @@ package com.dulceshop.backend.service;
 
 import com.dulceshop.backend.dto.PageResponse;
 import com.dulceshop.backend.dto.ProductResponse;
+import com.dulceshop.backend.entity.OrderStatus;
 import com.dulceshop.backend.entity.Product;
 import com.dulceshop.backend.entity.SellerProfile;
 import com.dulceshop.backend.exception.BadRequestException;
 import com.dulceshop.backend.exception.ProductNotFoundException;
+import com.dulceshop.backend.repository.OrderItemRepository;
 import com.dulceshop.backend.repository.ProductRepository;
 import com.dulceshop.backend.repository.SellerProfileRepository;
 
@@ -20,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +40,7 @@ public class ProductService {
 
     private final SellerProfileRepository sellerProfileRepository;
     private final ProductRepository productRepository;
+    private final OrderItemRepository orderItemRepository;
 
     // Rechercher les produits avec pagination et filtres
     @Transactional(readOnly = true)
@@ -48,20 +53,20 @@ public class ProductService {
             int size,
             String sort) {
 
-        // Vérifier les prix
+        // VÃ©rifier les prix
         if (minPrice != null && maxPrice != null
                 && minPrice.compareTo(maxPrice) > 0) {
             throw new BadRequestException(
                     "minPrice must not be greater than maxPrice");
         }
 
-        // Vérifier la pagination
+        // VÃ©rifier la pagination
         if (page < 0 || size < 1) {
             throw new BadRequestException(
                     "page must be >= 0 and size must be >= 1");
         }
 
-        // Préparer le texte de recherche
+        // PrÃ©parer le texte de recherche
         String query = (q == null || q.isBlank())
                 ? null
                 : q.trim();
@@ -82,7 +87,7 @@ public class ProductService {
                 pageable
         );
 
-        // Récupérer les noms des boutiques
+        // RÃ©cupÃ©rer les noms des boutiques
         Map<Long, String> shopNames =
                 shopNames(result.getContent());
 
@@ -93,25 +98,66 @@ public class ProductService {
         );
     }
 
-    // Récupérer un produit par son identifiant
+    // RÃ©cupÃ©rer un produit par son identifiant
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
 
-        // Récupérer le produit ou lancer une exception
         Product product = productRepository
                 .findByIdAndActiveTrue(id)
                 .orElseThrow(() ->
                         new ProductNotFoundException(id));
 
-        // Récupérer le nom de la boutique
         Map<Long, String> shopNames =
                 shopNames(List.of(product));
 
-        // Retourner le produit sous forme de DTO
         return toResponse(product, shopNames);
     }
 
-    // Convertir des produits en DTO, avec le nom de leur boutique (utilisé par les favoris)
+    @Transactional(readOnly = true)
+    public List<ProductResponse> recommend(Long productId, int limit) {
+        if (limit < 1) {
+            throw new BadRequestException("limit must be >= 1");
+        }
+        int safeLimit = Math.min(limit, MAX_PAGE_SIZE);
+
+        Product product = productRepository.findByIdAndActiveTrue(productId)
+                .orElseThrow(() -> new ProductNotFoundException(productId));
+
+        List<OrderStatus> paidStatuses = List.of(
+                OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.SHIPPED, OrderStatus.DELIVERED);
+
+        LinkedHashSet<Long> ids = new LinkedHashSet<>(
+                orderItemRepository.findFrequentlyBoughtTogetherProductIds(
+                        productId, paidStatuses, PageRequest.of(0, safeLimit)));
+
+        if (ids.size() < safeLimit && product.getCategory() != null) {
+            List<Product> sameCategory = productRepository.findActiveByCategoryIdExcludingProductId(
+                    product.getCategory().getId(), productId, PageRequest.of(0, safeLimit));
+            for (Product p : sameCategory) {
+                ids.add(p.getId());
+                if (ids.size() >= safeLimit) {
+                    break;
+                }
+            }
+        }
+
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> orderedIds = ids.stream().limit(safeLimit).toList();
+        Map<Long, Product> byId = productRepository.findActiveByIdIn(orderedIds).stream()
+                .collect(Collectors.toMap(Product::getId, p -> p));
+
+        List<Product> ordered = orderedIds.stream()
+                .map(byId::get)
+                .filter(p -> p != null)
+                .toList();
+
+        Map<Long, String> shopNames = shopNames(ordered);
+        return ordered.stream().map(p -> toResponse(p, shopNames)).toList();
+    }
+    // Convertir des produits en DTO, avec le nom de leur boutique (utilisÃ© par les favoris)
     @Transactional(readOnly = true)
     public List<ProductResponse> toResponses(Collection<Product> products) {
         Map<Long, String> shopNames = shopNames(products);
@@ -121,11 +167,11 @@ public class ProductService {
                 .toList();
     }
 
-    // Récupérer les noms des boutiques des vendeurs
+    // RÃ©cupÃ©rer les noms des boutiques des vendeurs
     private Map<Long, String> shopNames(
             Collection<Product> products) {
 
-        // Récupérer les identifiants des vendeurs
+        // RÃ©cupÃ©rer les identifiants des vendeurs
         Set<Long> sellerIds = products.stream()
                 .map(product -> product.getSeller().getId())
                 .collect(Collectors.toSet());
@@ -144,7 +190,7 @@ public class ProductService {
                 ));
     }
 
-    // Transformer une entité Product en ProductResponse
+    // Transformer une entitÃ© Product en ProductResponse
     private ProductResponse toResponse(
             Product product,
             Map<Long, String> shopNames) {
@@ -158,10 +204,10 @@ public class ProductService {
         return ProductResponse.from(product, name);
     }
 
-    // Gérer le tri des produits
+    // GÃ©rer le tri des produits
     private Sort parseSort(String sort) {
 
-        // Tri par défaut : produits les plus récents
+        // Tri par dÃ©faut : produits les plus rÃ©cents
         if (sort == null || sort.isBlank()) {
             return Sort.by(
                     Sort.Direction.DESC,
@@ -172,7 +218,7 @@ public class ProductService {
         String[] parts = sort.split(",");
         String field = parts[0].trim();
 
-        // Vérifier le champ de tri
+        // VÃ©rifier le champ de tri
         if (!SORTABLE_FIELDS.contains(field)) {
             throw new BadRequestException(
                     "Cannot sort by '" + field
@@ -181,7 +227,7 @@ public class ProductService {
 
         Sort.Direction direction = Sort.Direction.ASC;
 
-        // Vérifier la direction du tri
+        // VÃ©rifier la direction du tri
         if (parts.length > 1) {
             direction = switch (
                     parts[1].trim().toLowerCase()) {

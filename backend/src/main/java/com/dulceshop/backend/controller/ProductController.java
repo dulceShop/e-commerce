@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Tag(
         name = "Catalog",
@@ -51,5 +52,14 @@ public class ProductController {
     @GetMapping("/{id}")
     public ProductResponse findById(@PathVariable Long id) {
         return productService.findById(id);
+    }
+
+    @Operation(summary = "Recommend products often bought with this product")
+    @GetMapping("/{id}/recommendations")
+    public List<ProductResponse> recommend(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "4") int limit
+    ) {
+        return productService.recommend(id, limit);
     }
 }

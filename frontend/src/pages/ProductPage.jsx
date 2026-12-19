@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Heart, Minus, Plus, Truck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { getFeaturedProducts, getProductById } from "../api/productApi";
+import { getProductById, getProductRecommendations } from "../api/productApi";
 import Accordion from "../components/ui/Accordion";
 import ProductCard from "../components/ui/ProductCard";
 import ProductGridSkeleton from "../components/ui/ProductGridSkeleton";
@@ -39,9 +39,9 @@ export default function ProductPage() {
       })
       .catch((requestError) => setErrorMessage(requestError.message));
 
-    getFeaturedProducts().then((items) => {
-      setRecommendations(items.filter((item) => item.id !== String(id)).slice(0, 4));
-    });
+    getProductRecommendations(id, 4)
+      .then(setRecommendations)
+      .catch(() => setRecommendations([]));
   }, [id]);
 
   const gallery = useMemo(() => {
