@@ -1,5 +1,6 @@
 package com.dulceshop.backend.config;
 
+import com.dulceshop.backend.service.GithubEmailClient;
 import com.dulceshop.backend.service.OAuth2AuthService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
@@ -21,6 +24,8 @@ import java.util.Map;
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private final OAuth2AuthService oauth2AuthService;
+    private final OAuth2AuthorizedClientService authorizedClientService;
+    private final GithubEmailClient githubEmailClient;
 
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
@@ -37,6 +42,9 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             Map<String, Object> attrs = auth.getPrincipal().getAttributes();
 
             String email = extractEmail(registrationId, attrs);
+            if ((email == null || email.isBlank()) && "github".equals(registrationId)) {
+                email = fetchGithubEmail(auth);
+            }
             String firstName = extractFirstName(registrationId, attrs);
             String lastName = extractLastName(registrationId, attrs);
 
@@ -50,6 +58,17 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                     "Connexion OAuth impossible. Verifiez votre compte.", StandardCharsets.UTF_8);
             response.sendRedirect(target);
         }
+    }
+
+    private String fetchGithubEmail(OAuth2AuthenticationToken auth) {
+        OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient(
+                auth.getAuthorizedClientRegistrationId(),
+                auth.getName()
+        );
+        if (client == null || client.getAccessToken() == null) {
+            return null;
+        }
+        return githubEmailClient.fetchPrimaryVerifiedEmail(client.getAccessToken().getTokenValue());
     }
 
     private String extractEmail(String registrationId, Map<String, Object> attrs) {
