@@ -39,6 +39,11 @@ services:
       MAIL_FROM: ${MAIL_FROM:-no-reply@dulceshop.local}
       # Pas de SMTP dans la stack : sinon /actuator/health passe en DOWN (MailHealthIndicator).
       MANAGEMENT_HEALTH_MAIL_ENABLED: ${MANAGEMENT_HEALTH_MAIL_ENABLED:-false}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_MODEL_PROVIDER: ${ASSISTANT_MODEL_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-mistral}
+      ASSISTANT_MAX_TOKENS: ${ASSISTANT_MAX_TOKENS:-256}
     volumes:
       - uploads_data:/home/appuser/uploads
     ports:

@@ -145,6 +145,28 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), null);
     }
 
+    @ExceptionHandler(AssistantUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleAssistantUnavailable(
+            AssistantUnavailableException ex
+    ) {
+        return build(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "L'assistant est momentanément indisponible. Réessayez dans quelques instants.",
+                null
+        );
+    }
+
+    @ExceptionHandler(AssistantRateLimitException.class)
+    public ResponseEntity<ErrorResponse> handleAssistantRateLimit(
+            AssistantRateLimitException ex
+    ) {
+        return build(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Trop de messages envoyés. Réessayez dans quelques minutes.",
+                null
+        );
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(
             MethodArgumentNotValidException ex

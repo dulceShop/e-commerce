@@ -114,6 +114,7 @@ public class SecurityConfig {
                                 "/api/seller-profiles/me"
                         ).authenticated()
                         .requestMatchers("/api/seller-profiles/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/assistant/chat").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/seller/**").hasAnyRole(
                                 "SELLER",
