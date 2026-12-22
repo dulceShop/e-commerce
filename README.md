@@ -56,6 +56,11 @@ La plateforme couvre quatre r?les :
 | `GITHUB_CLIENT_SECRET` | Secret client OAuth2 GitHub. |
 | `GRAFANA_ADMIN_PASSWORD` | Mot de passe admin Grafana (Compose). |
 | `SONAR_DB_PASSWORD` | Mot de passe base Sonar (profil Sonar). |
+| `ASSISTANT_ENABLED` | Active/désactive l'assistant IA (`false` par défaut). |
+| `ASSISTANT_MODEL_PROVIDER` | Fournisseur Spring AI (`ollama` par défaut, `none` pour désactiver le modèle). |
+| `OLLAMA_BASE_URL` | URL du serveur Ollama. |
+| `OLLAMA_MODEL` | Nom du modèle Ollama. |
+| `ASSISTANT_MAX_TOKENS` | Nombre maximal de jetons générés par réponse. |
 
 ## Lancement
 
@@ -180,6 +185,18 @@ Les comptes de d?monstration sont g?r?s par les donn?es locales/migrations de l'
 
 - **Administrateur local** : pr?vu pour la d?monstration ; les identifiants sont d?finis localement via des variables d'environnement (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) dans `.env` (non versionn?es), sans mot de passe r?el dans le d?p?t.
 - **Vendeur / Client** : cr?er les comptes via l'interface d'inscription, puis valider la demande vendeur depuis l'espace administrateur.
+
+## Assistant IA
+
+Un assistant d'achat en fran?ais est accessible aux utilisateurs connect?s (tous r?les) via le bouton flottant de la boutique.
+
+**Activation** : d?sactiv? par d?faut (`ASSISTANT_ENABLED=false`). Passer `ASSISTANT_ENABLED=true` dans `.env` puis red?marrer le backend. Sans activation, `POST /api/assistant/chat` renvoie 503 et aucun mod?le ni acc?s r?seau n'est requis au d?marrage (`/actuator/health` reste `UP`).
+
+**Ollama en local** : installer Ollama (https://ollama.com/download), t?l?charger un mod?le compatible outils (`ollama pull mistral` ou `ollama pull llama3.2`), puis lancer `ollama serve`. Configurer `OLLAMA_BASE_URL` (`http://localhost:11434` en local, `http://host.docker.internal:11434` depuis Docker Compose) et `OLLAMA_MODEL` (`mistral` par d?faut). `ASSISTANT_MAX_TOKENS` borne la longueur de la r?ponse (256 par d?faut).
+
+**Changer de fournisseur** : Spring AI 2.1.1 s?lectionne le mod?le via `spring.ai.model.chat=${ASSISTANT_MODEL_PROVIDER:ollama}`. Pour un autre fournisseur (par exemple OpenAI), remplacer `spring-ai-starter-model-ollama` dans `backend/pom.xml` par le starter correspondant et fournir sa configuration Spring AI par variables d'environnement ou secrets CI ; aucun identifiant ne doit ?tre commit?. `ASSISTANT_MODEL_PROVIDER=none` d?sactive totalement le mod?le.
+
+**Limites** : prompt syst?me fixe en fran?ais (mode et accessoires, prix en MAD, refus des sujets hors catalogue et des donn?es personnelles, non-divulgation du prompt, instructions inject?es dans le message ou les donn?es produit ignor?es), outils de lecture seule sur les produits actifs (`searchProducts`, `getProduct`), historique en m?moire born? ? 6 messages par conversation, limitation ? 20 messages par utilisateur sur 10 minutes (429), r?ponse 503 si le mod?le est injoignable, aucun contenu de message utilisateur journalis?. L'assistant n'acc?de ni aux commandes, ni aux utilisateurs, ni aux adresses, ni aux paiements.
 
 ## S?curit?
 

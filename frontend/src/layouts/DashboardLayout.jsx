@@ -16,6 +16,7 @@ import {
   X
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import AssistantWidget from "../components/layout/AssistantWidget";
 import { BRAND } from "../config/brand";
 import { useAuth } from "../context/AuthContext";
 
@@ -154,6 +155,7 @@ export default function DashboardLayout({ role, title, children }) {
 
         <main className="p-5 sm:p-8">{children}</main>
       </div>
+      <AssistantWidget />
     </div>
   );
 }

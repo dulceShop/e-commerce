@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 import { useState } from "react";
 import AnnouncementBar from "../components/layout/AnnouncementBar";
+import AssistantWidget from "../components/layout/AssistantWidget";
 import Footer from "../components/layout/Footer";
 import Header from "../components/layout/Header";
 import SearchOverlay from "../components/layout/SearchOverlay";
@@ -26,6 +27,7 @@ export default function PublicLayout() {
       </main>
 
       <Footer />
+      <AssistantWidget />
     </div>
   );
 }
